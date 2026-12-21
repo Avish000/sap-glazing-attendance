@@ -1,4 +1,11 @@
-import { DATE_PATTERN, MONTH_PATTERN, TIME_PATTERN } from './constants';
+import {
+  DATE_PATTERN,
+  MONTH_PATTERN,
+  OFFICE_GEOFENCE_RADIUS_METERS,
+  OFFICE_LATITUDE,
+  OFFICE_LONGITUDE,
+  TIME_PATTERN,
+} from './constants';
 import { getAppTimezone, getLateAfterTime } from './env';
 
 export function getNowDateParts(timezone = getAppTimezone()): {
@@ -258,6 +265,51 @@ export function formatCoords(
     return '—';
   }
   return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+}
+
+export function calculateDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6_371_000; // Earth mean radius in meters
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export function isWithinOfficeRadius(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+  radiusMeters = OFFICE_GEOFENCE_RADIUS_METERS
+): { inside: boolean; distanceMeters: number } {
+  if (
+    typeof latitude !== 'number' ||
+    typeof longitude !== 'number' ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude)
+  ) {
+    return { inside: false, distanceMeters: Infinity };
+  }
+  const distanceMeters = calculateDistanceMeters(
+    latitude,
+    longitude,
+    OFFICE_LATITUDE,
+    OFFICE_LONGITUDE
+  );
+  return {
+    inside: distanceMeters <= radiusMeters,
+    distanceMeters: Math.round(distanceMeters),
+  };
 }
 
 export function formatTimestamp12h(isoStr: string, tz = 'Asia/Kolkata'): string {

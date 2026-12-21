@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -24,9 +24,11 @@ import {
   formatTime12h,
   getGoogleMapsUrl,
   getWeekRangeForDate,
+  isWithinOfficeRadius,
   timeToMinutes,
 } from '@/lib/datetime';
 import type { AttendanceRecordDTO, SafeUser } from '@/lib/types';
+import { AutoCheckInOverlay } from './AutoCheckInOverlay';
 import { HistoryModal } from './HistoryModal';
 import { StatusBadge } from './StatusBadge';
 import { Time12hPicker } from './Time12hPicker';
@@ -117,9 +119,18 @@ export function UserDashboard({
   const [locating, setLocating] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
 
-  // Modals
+  // Modals & full-screen auto check-in confirmation
   const [editRecord, setEditRecord] = useState<AttendanceRecordDTO | null>(null);
   const [historyRecord, setHistoryRecord] = useState<AttendanceRecordDTO | null>(null);
+  const [autoCheckInOverlay, setAutoCheckInOverlay] = useState<{
+    open: boolean;
+    date: string;
+    checkInTime: string | null;
+    distanceMeters: number | null;
+  }>({ open: false, date: initialToday, checkInTime: null, distanceMeters: null });
+  const autoCheckInDateRef = useRef<string | null>(null);
+  const recordsRef = useRef<AttendanceRecordDTO[]>(records);
+  recordsRef.current = records;
 
   const isRangeActive = Boolean(startMonth || endMonth);
 
@@ -200,21 +211,77 @@ export function UserDashboard({
     };
   }, [today, month, startMonth, endMonth, timezone]);
 
-  // Send location permission request directly to the browser on open
+  // Request browser location permission on open, and auto check in if within 20m of the office
   useEffect(() => {
+    if (loading) return;
     if (typeof window === 'undefined' || !('geolocation' in navigator)) {
       return;
     }
+
+    const todayMonthStr = today.slice(0, 7);
+    const currentViewIncludesToday =
+      startMonth || endMonth
+        ? todayMonthStr >= (startMonth || endMonth) && todayMonthStr <= (endMonth || startMonth)
+        : month === todayMonthStr;
+
+    if (!currentViewIncludesToday) return;
+    if (autoCheckInDateRef.current === today) return;
+    autoCheckInDateRef.current = today;
+
+    const alreadyMarkedToday = recordsRef.current.some((r) => r.date === today);
+
     navigator.geolocation.getCurrentPosition(
-      () => {
-        // Permission granted (fresh coordinates are still re-fetched live on save/edit)
+      async (pos) => {
+        if (alreadyMarkedToday) return;
+        const latitude = Math.round(pos.coords.latitude * 1e6) / 1e6;
+        const longitude = Math.round(pos.coords.longitude * 1e6) / 1e6;
+        const { inside } = isWithinOfficeRadius(latitude, longitude);
+        if (!inside) return;
+
+        try {
+          const res = await fetch('/api/attendance', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'auto_check_in',
+              latitude,
+              longitude,
+            }),
+          });
+          if (res.status === 401) {
+            window.location.href = '/login';
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.autoCheckedIn || !data.record) return;
+
+          const saved = data.record as AttendanceRecordDTO;
+          setRecords((prev) => {
+            const exists = prev.some((r) => r.id === saved.id || r.date === saved.date);
+            if (exists) {
+              return prev.map((r) =>
+                r.id === saved.id || r.date === saved.date ? saved : r
+              );
+            }
+            return [saved, ...prev].sort((a, b) => (a.date < b.date ? 1 : -1));
+          });
+          setAutoCheckInOverlay({
+            open: true,
+            date: saved.date,
+            checkInTime: saved.checkIn,
+            distanceMeters:
+              typeof data.distanceMeters === 'number' ? data.distanceMeters : null,
+          });
+        } catch {
+          // Silently skip auto check-in on transient network errors; user can still save manually
+        }
       },
       () => {
-        // If denied/unavailable, saving or editing will stay blocked until allowed
+        // If denied/unavailable, saving or editing stays blocked until location is allowed
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
-  }, []);
+  }, [loading, today, month, startMonth, endMonth]);
 
   function applySavedRecord(saved: AttendanceRecordDTO) {
     const savedMonth = saved.date.slice(0, 7);
@@ -1093,6 +1160,14 @@ export function UserDashboard({
         record={historyRecord}
         timezone={timezone}
         onClose={() => setHistoryRecord(null)}
+      />
+
+      <AutoCheckInOverlay
+        open={autoCheckInOverlay.open}
+        date={autoCheckInOverlay.date}
+        checkInTime={autoCheckInOverlay.checkInTime}
+        distanceMeters={autoCheckInOverlay.distanceMeters}
+        onClose={() => setAutoCheckInOverlay((prev) => ({ ...prev, open: false }))}
       />
     </main>
   );

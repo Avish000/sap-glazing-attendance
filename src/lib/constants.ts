@@ -46,3 +46,8 @@ export const USER_ID_PATTERN = /^USR-\d{2,6}$/;
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Office geofence for automatic check-in when opening the app
+export const OFFICE_LATITUDE = 19.197033;
+export const OFFICE_LONGITUDE = 72.949823;
+export const OFFICE_GEOFENCE_RADIUS_METERS = 20;

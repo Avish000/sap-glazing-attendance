@@ -19,6 +19,7 @@ import {
   getNowDateParts,
   isValidCalendarDate,
   isValidMonthString,
+  isWithinOfficeRadius,
 } from '@/lib/datetime';
 import { getAppTimezone } from '@/lib/env';
 import { checkSameOrigin, hasUnsafeQueryParams, readSafeJson } from '@/lib/security';
@@ -257,6 +258,84 @@ export async function POST(req: NextRequest) {
     const { date: today, time: nowTime } = getNowDateParts();
     const existing = await findAttendanceByUserDate(auth.user.userId, today);
     const now = new Date();
+
+    if (action === 'auto_check_in') {
+      if (typeof inputLat !== 'number' || typeof inputLng !== 'number') {
+        return NextResponse.json(
+          { error: 'Location access is required for auto check-in.' },
+          { status: 400 }
+        );
+      }
+
+      if (existing) {
+        return NextResponse.json(
+          {
+            autoCheckedIn: false,
+            reason: 'already_marked',
+            record: toAttendanceDTO(existing),
+          },
+          { status: 200 }
+        );
+      }
+
+      const roundedLat = Math.round(inputLat * 1e6) / 1e6;
+      const roundedLng = Math.round(inputLng * 1e6) / 1e6;
+      const { inside, distanceMeters } = isWithinOfficeRadius(roundedLat, roundedLng);
+      if (!inside) {
+        return NextResponse.json(
+          {
+            autoCheckedIn: false,
+            reason: 'outside_radius',
+            distanceMeters,
+          },
+          { status: 200 }
+        );
+      }
+
+      const history = appendHistory(
+        [],
+        auth.user,
+        'check_in',
+        'Auto check-in (Office geofence)',
+        [
+          { field: 'checkIn', from: null, to: nowTime },
+          { field: 'status', from: null, to: 'Present' },
+        ],
+        now,
+        { latitude: roundedLat, longitude: roundedLng }
+      );
+
+      const created = await createAttendanceRecord({
+        userId: auth.user.userId,
+        name: auth.user.name,
+        roleDepartment: auth.user.department,
+        date: today,
+        checkIn: nowTime,
+        checkOut: null,
+        totalHours: null,
+        status: 'Present',
+        location: 'Office',
+        areaNote: '',
+        latitude: roundedLat,
+        longitude: roundedLng,
+        checkOutLatitude: null,
+        checkOutLongitude: null,
+        notes: '',
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: auth.user.userId,
+        history,
+      });
+
+      return NextResponse.json(
+        {
+          autoCheckedIn: true,
+          distanceMeters,
+          record: toAttendanceDTO(created),
+        },
+        { status: 201 }
+      );
+    }
 
     if (action === 'check_in') {
       if (existing?.checkIn) {
