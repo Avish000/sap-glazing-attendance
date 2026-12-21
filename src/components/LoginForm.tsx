@@ -42,7 +42,7 @@ export function LoginForm({ isConfigured = true }: { isConfigured?: boolean }) {
       }
 
       const role = data?.user?.role;
-      router.push(role === 'admin' ? '/admin' : '/dashboard');
+      router.push(role === 'admin' ? '/admin' : '/checkin');
       router.refresh();
     } catch {
       setError('Network error. Please try again.');

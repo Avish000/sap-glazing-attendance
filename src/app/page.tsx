@@ -8,5 +8,5 @@ export default async function HomePage() {
   if (!user) {
     redirect('/login');
   }
-  redirect(user.role === 'admin' ? '/admin' : '/dashboard');
+  redirect(user.role === 'admin' ? '/admin' : '/checkin');
 }

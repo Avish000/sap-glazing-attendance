@@ -26,7 +26,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-5 min-w-0">
           <Link
-            href={user.role === 'admin' ? '/admin' : '/dashboard'}
+            href={user.role === 'admin' ? '/admin' : '/checkin'}
             className="flex items-center gap-2.5 shrink-0"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -42,30 +42,65 @@ export function AppHeader({ user }: { user: SafeUser }) {
             </span>
           </Link>
 
-          {user.role === 'admin' && (
-            <nav className="hidden sm:flex items-center gap-1">
-              <Link
-                href="/admin"
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                  pathname.startsWith('/admin')
-                    ? 'bg-app-accent-soft text-app-accent'
-                    : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                }`}
-              >
-                Admin Console
-              </Link>
-              <Link
-                href="/dashboard"
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                  pathname.startsWith('/dashboard')
-                    ? 'bg-app-accent-soft text-app-accent'
-                    : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                }`}
-              >
-                My Attendance
-              </Link>
-            </nav>
-          )}
+          <nav className="hidden sm:flex items-center gap-1">
+            {user.role === 'admin' ? (
+              <>
+                <Link
+                  href="/admin"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/admin')
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
+                  }`}
+                >
+                  Admin Console
+                </Link>
+                <Link
+                  href="/checkin"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/checkin')
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
+                  }`}
+                >
+                  Check In / Out
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/dashboard')
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
+                  }`}
+                >
+                  Dashboard
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/checkin"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/checkin')
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
+                  }`}
+                >
+                  Check In / Out
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                    pathname.startsWith('/dashboard')
+                      ? 'bg-app-accent-soft text-app-accent'
+                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
+                  }`}
+                >
+                  Dashboard
+                </Link>
+              </>
+            )}
+          </nav>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -93,30 +128,40 @@ export function AppHeader({ user }: { user: SafeUser }) {
         </div>
       </div>
 
-      {user.role === 'admin' && (
-        <nav className="flex sm:hidden items-center gap-1 border-t border-app-border px-4 py-2 bg-app-bg/60">
+      <nav className="flex sm:hidden items-center gap-1 border-t border-app-border px-4 py-2 bg-app-bg/60">
+        {user.role === 'admin' && (
           <Link
             href="/admin"
-            className={`flex-1 text-center rounded-md px-3 py-1.5 text-xs font-medium ${
+            className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
               pathname.startsWith('/admin')
                 ? 'bg-white border border-app-border text-app-accent'
                 : 'text-app-muted'
             }`}
           >
-            Admin Console
+            Admin
           </Link>
-          <Link
-            href="/dashboard"
-            className={`flex-1 text-center rounded-md px-3 py-1.5 text-xs font-medium ${
-              pathname.startsWith('/dashboard')
-                ? 'bg-white border border-app-border text-app-accent'
-                : 'text-app-muted'
-            }`}
-          >
-            My Attendance
-          </Link>
-        </nav>
-      )}
+        )}
+        <Link
+          href="/checkin"
+          className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
+            pathname.startsWith('/checkin')
+              ? 'bg-white border border-app-border text-app-accent'
+              : 'text-app-muted'
+          }`}
+        >
+          Check In / Out
+        </Link>
+        <Link
+          href="/dashboard"
+          className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
+            pathname.startsWith('/dashboard')
+              ? 'bg-white border border-app-border text-app-accent'
+              : 'text-app-muted'
+          }`}
+        >
+          Dashboard
+        </Link>
+      </nav>
     </header>
   );
 }
