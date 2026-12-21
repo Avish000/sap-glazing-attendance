@@ -1,0 +1,472 @@
+import type { StoredAttendance } from './store';
+import type {
+  AttendanceChangeItem,
+  AttendanceHistoryEntry,
+  AttendanceRecordDTO,
+  SafeUser,
+} from './types';
+import {
+  calculateWeeklyAndMonthlyHours,
+  formatCoords,
+  formatDisplayDate,
+  formatTime12h,
+  formatTimestamp12h,
+  getGoogleMapsUrl,
+  getWeekRangeForDate,
+} from './datetime';
+import { sanitizeCsvCell } from './security';
+
+const MAX_HISTORY_ENTRIES = 50;
+
+export function diffAttendanceFields(
+  before: Pick<StoredAttendance, 'checkIn' | 'checkOut' | 'status' | 'notes'>,
+  after: Pick<StoredAttendance, 'checkIn' | 'checkOut' | 'status' | 'notes'>
+): AttendanceChangeItem[] {
+  const changes: AttendanceChangeItem[] = [];
+  if ((before.checkIn ?? null) !== (after.checkIn ?? null)) {
+    changes.push({
+      field: 'checkIn',
+      from: before.checkIn ?? null,
+      to: after.checkIn ?? null,
+    });
+  }
+  if ((before.checkOut ?? null) !== (after.checkOut ?? null)) {
+    changes.push({
+      field: 'checkOut',
+      from: before.checkOut ?? null,
+      to: after.checkOut ?? null,
+    });
+  }
+  if (before.status !== after.status) {
+    changes.push({ field: 'status', from: before.status, to: after.status });
+  }
+  return changes;
+}
+
+export function appendHistory(
+  existing: AttendanceHistoryEntry[] | undefined,
+  actor: Pick<SafeUser, 'userId' | 'name' | 'role'>,
+  action: AttendanceHistoryEntry['action'],
+  reason: string,
+  changes: AttendanceChangeItem[],
+  timestamp = new Date(),
+  coords?: { latitude?: number | null; longitude?: number | null }
+): AttendanceHistoryEntry[] {
+  const hasCoords =
+    typeof coords?.latitude === 'number' &&
+    Number.isFinite(coords.latitude) &&
+    typeof coords?.longitude === 'number' &&
+    Number.isFinite(coords.longitude);
+
+  const entry: AttendanceHistoryEntry = {
+    at: timestamp.toISOString(),
+    by: actor.userId,
+    byName: actor.name,
+    byRole: actor.role,
+    action,
+    reason: reason.trim().slice(0, 200),
+    ...(hasCoords
+      ? {
+          latitude: Math.round(coords!.latitude! * 1e6) / 1e6,
+          longitude: Math.round(coords!.longitude! * 1e6) / 1e6,
+        }
+      : {}),
+    changes,
+  };
+  const next = [...(Array.isArray(existing) ? existing : []), entry];
+  return next.slice(-MAX_HISTORY_ENTRIES);
+}
+
+export function toAttendanceDTO(doc: StoredAttendance): AttendanceRecordDTO {
+  const history = Array.isArray(doc.history) ? doc.history : [];
+  const modifiedCount = history.filter((h) => h.action === 'modified').length;
+
+  return {
+    id: doc.id,
+    userId: doc.userId,
+    name: doc.name,
+    roleDepartment: doc.roleDepartment,
+    date: doc.date,
+    checkIn: doc.checkIn ?? null,
+    checkOut: doc.checkOut ?? null,
+    totalHours: typeof doc.totalHours === 'number' ? doc.totalHours : null,
+    status: doc.status,
+    location: doc.location,
+    areaNote: doc.areaNote ?? '',
+    latitude:
+      typeof doc.latitude === 'number' && Number.isFinite(doc.latitude)
+        ? doc.latitude
+        : null,
+    longitude:
+      typeof doc.longitude === 'number' && Number.isFinite(doc.longitude)
+        ? doc.longitude
+        : null,
+    checkOutLatitude:
+      typeof doc.checkOutLatitude === 'number' && Number.isFinite(doc.checkOutLatitude)
+        ? doc.checkOutLatitude
+        : null,
+    checkOutLongitude:
+      typeof doc.checkOutLongitude === 'number' && Number.isFinite(doc.checkOutLongitude)
+        ? doc.checkOutLongitude
+        : null,
+    notes: doc.notes ?? '',
+    createdAt: doc.createdAt.toISOString(),
+    updatedAt: doc.updatedAt.toISOString(),
+    updatedBy: doc.updatedBy,
+    modifiedCount,
+    history,
+  };
+}
+
+export function buildAttendanceCsv(records: AttendanceRecordDTO[]): string {
+  const chronological = [...records].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const headers = [
+    'Name',
+    'Department',
+    'Date',
+    'Week (Mon-Sun)',
+    'Check In',
+    'Check Out',
+    'Hours',
+    'Status',
+    'Check-In Latitude',
+    'Check-In Longitude',
+    'Check-In Google Maps Link',
+    'Check-Out Latitude',
+    'Check-Out Longitude',
+    'Check-Out Google Maps Link',
+  ];
+
+  const lines = [headers.map(sanitizeCsvCell).join(',')];
+
+  for (const r of chronological) {
+    const week = getWeekRangeForDate(r.date);
+    const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
+    const outMapUrl = getGoogleMapsUrl(r.checkOutLatitude, r.checkOutLongitude);
+    lines.push(
+      [
+        r.name,
+        r.roleDepartment,
+        r.date,
+        week.label,
+        r.checkIn ? formatTime12h(r.checkIn) : '',
+        r.checkOut ? formatTime12h(r.checkOut) : '',
+        typeof r.totalHours === 'number' ? r.totalHours.toFixed(2) : '',
+        r.status,
+        typeof r.latitude === 'number' ? r.latitude.toFixed(6) : '',
+        typeof r.longitude === 'number' ? r.longitude.toFixed(6) : '',
+        inMapUrl ?? '',
+        typeof r.checkOutLatitude === 'number' ? r.checkOutLatitude.toFixed(6) : '',
+        typeof r.checkOutLongitude === 'number' ? r.checkOutLongitude.toFixed(6) : '',
+        outMapUrl ?? '',
+      ]
+        .map(sanitizeCsvCell)
+        .join(',')
+    );
+  }
+
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function buildWeeklySummaryData(records: AttendanceRecordDTO[]) {
+  const byUser = new Map<
+    string,
+    { userId: string; name: string; roleDepartment: string; items: AttendanceRecordDTO[] }
+  >();
+
+  for (const r of records) {
+    const existing = byUser.get(r.userId);
+    if (existing) {
+      existing.items.push(r);
+    } else {
+      byUser.set(r.userId, {
+        userId: r.userId,
+        name: r.name,
+        roleDepartment: r.roleDepartment,
+        items: [r],
+      });
+    }
+  }
+
+  return Array.from(byUser.values())
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((u) => {
+      const { weeks, monthlyHours } = calculateWeeklyAndMonthlyHours(u.items);
+      return {
+        userId: u.userId,
+        name: u.name,
+        roleDepartment: u.roleDepartment,
+        totalHours: monthlyHours,
+        weeks,
+      };
+    });
+}
+
+export function buildWeeklySummaryCsv(records: AttendanceRecordDTO[]): string {
+  const headers = [
+    'Name',
+    'Department',
+    'Week (Mon-Sun)',
+    'Days Logged',
+    'Weekly Hours',
+    'Total Hours',
+  ];
+
+  const lines = [headers.map(sanitizeCsvCell).join(',')];
+
+  for (const u of buildWeeklySummaryData(records)) {
+    for (const w of u.weeks) {
+      lines.push(
+        [
+          u.name,
+          u.roleDepartment,
+          w.label,
+          w.days,
+          w.hours.toFixed(2),
+          u.totalHours.toFixed(2),
+        ]
+          .map(sanitizeCsvCell)
+          .join(',')
+      );
+    }
+  }
+
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function statusPillHtml(status: string): string {
+  const styles: Record<string, string> = {
+    Present: 'background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;',
+    'Half-Day': 'background:#EEF2FF;color:#4338CA;border:1px solid #C7D2FE;',
+    WFH: 'background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;',
+    'On Leave': 'background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;',
+  };
+  const css = styles[status] ?? 'background:#F3F4F6;color:#374151;border:1px solid #E5E7EB;';
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;${css}">${escapeHtml(status)}</span>`;
+}
+
+export function buildAttendanceHtmlReport(
+  records: AttendanceRecordDTO[],
+  options: {
+    view: 'weekly' | 'monthly' | 'all';
+    period: string;
+    scopeLabel: string;
+    timezone: string;
+    showUserColumn: boolean;
+  }
+): string {
+  const generatedAt = formatTimestamp12h(new Date().toISOString(), options.timezone);
+  const titleText =
+    options.view === 'weekly'
+      ? `SAP GLAZING — Weekly Hours Report (${options.period})`
+      : options.view === 'all'
+        ? 'SAP GLAZING — All Report'
+        : `SAP GLAZING — Monthly Report (${options.period})`;
+
+  const weeklyUsers = buildWeeklySummaryData(records);
+  const statusCounts = {
+    Present: records.filter((r) => r.status === 'Present').length,
+    'Half-Day': records.filter((r) => r.status === 'Half-Day').length,
+    WFH: records.filter((r) => r.status === 'WFH').length,
+    'On Leave': records.filter((r) => r.status === 'On Leave').length,
+  };
+  const grandTotalHours = weeklyUsers.reduce((sum, u) => sum + u.totalHours, 0);
+
+  const summaryHtml = `
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Days Logged</div><div class="kpi-val">${records.length}</div></div>
+      <div class="kpi"><div class="kpi-label" style="color:#2563EB;">Total Hours</div><div class="kpi-val">${grandTotalHours.toFixed(2)}h</div></div>
+      <div class="kpi"><div class="kpi-label" style="color:#047857;">Present</div><div class="kpi-val">${statusCounts.Present}</div></div>
+      <div class="kpi"><div class="kpi-label" style="color:#4338CA;">Half-Day</div><div class="kpi-val">${statusCounts['Half-Day']}</div></div>
+      <div class="kpi"><div class="kpi-label" style="color:#1D4ED8;">WFH</div><div class="kpi-val">${statusCounts.WFH}</div></div>
+      <div class="kpi"><div class="kpi-label" style="color:#B91C1C;">On Leave</div><div class="kpi-val">${statusCounts['On Leave']}</div></div>
+    </div>`;
+
+  const weeklyRows = weeklyUsers
+    .flatMap((u) =>
+      u.weeks.map(
+        (w, i) => `
+          <tr>
+            ${options.showUserColumn ? `<td><strong>${escapeHtml(u.name)}</strong><div class="muted">${escapeHtml(u.roleDepartment)}</div></td>` : ''}
+            <td>Week ${i + 1} · ${escapeHtml(w.label)}</td>
+            <td class="num">${w.days}</td>
+            <td class="num mono"><strong>${w.hours.toFixed(2)}h</strong></td>
+            <td class="num mono">${i === 0 ? `<strong>${u.totalHours.toFixed(2)}h</strong>` : ''}</td>
+          </tr>`
+      )
+    )
+    .join('');
+
+  const weeklyTableHtml =
+    options.view === 'weekly'
+      ? `
+    <section class="card">
+      <div class="section-head">Weekly Hours Breakdown (Mon – Sun)</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              ${options.showUserColumn ? '<th>Name</th>' : ''}
+              <th>Week (Mon – Sun)</th>
+              <th class="num">Days</th>
+              <th class="num">Weekly Hours</th>
+              <th class="num">Total Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${weeklyRows || `<tr><td colspan="${options.showUserColumn ? 5 : 4}" class="empty">No records found for this period.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    </section>`
+      : '';
+
+  // Always print/export attendance rows in chronological ascending order (oldest -> newest)
+  const chronologicalRecords = [...records].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const dailyRows = chronologicalRecords
+    .map((r) => {
+      const hrsText =
+        typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)
+          ? `${r.totalHours.toFixed(2)}h`
+          : '—';
+      const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
+      const outMapUrl = getGoogleMapsUrl(r.checkOutLatitude, r.checkOutLongitude);
+      const locParts: string[] = [];
+      if (inMapUrl) {
+        locParts.push(
+          `<div><span class="muted">In:</span> <a href="${escapeHtml(inMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.latitude, r.longitude))}</a></div>`
+        );
+      }
+      if (outMapUrl) {
+        locParts.push(
+          `<div><span class="muted">Out:</span> <a href="${escapeHtml(outMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.checkOutLatitude, r.checkOutLongitude))}</a></div>`
+        );
+      }
+      const locCell =
+        locParts.length > 0 ? locParts.join('') : '<span class="muted">—</span>';
+      return `
+        <tr>
+          ${options.showUserColumn ? `<td><strong>${escapeHtml(r.name)}</strong><div class="muted">${escapeHtml(r.roleDepartment)}</div></td>` : ''}
+          <td class="nowrap"><strong>${escapeHtml(formatDisplayDate(r.date))}</strong></td>
+          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkIn))}</td>
+          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkOut))}</td>
+          <td class="nowrap mono">${escapeHtml(hrsText)}</td>
+          <td class="nowrap">${statusPillHtml(r.status)}</td>
+          <td class="nowrap mono">${locCell}</td>
+        </tr>`;
+    })
+    .join('');
+
+  const dailyTableHtml =
+    options.view === 'weekly'
+      ? ''
+      : `
+    <section class="card">
+      <div class="section-head">Attendance Report Table</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              ${options.showUserColumn ? '<th>Name</th>' : ''}
+              <th>Date</th>
+              <th>Check In</th>
+              <th>Check Out</th>
+              <th>Hours</th>
+              <th>Status</th>
+              <th>Location</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${dailyRows || `<tr><td colspan="${options.showUserColumn ? 7 : 6}" class="empty">No attendance records found.</td></tr>`}
+          </tbody>
+          ${
+            chronologicalRecords.length > 0
+              ? `<tfoot>
+            <tr style="background:#F9FAFB;font-weight:600;">
+              <td colspan="${options.showUserColumn ? 4 : 3}" style="color:#6B7280;font-size:12px;">Total Hours</td>
+              <td class="nowrap mono" style="color:#2563EB;">${grandTotalHours.toFixed(2)}h</td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>`
+              : ''
+          }
+        </table>
+      </div>
+    </section>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(titleText)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #F7F8FA; color: #1F2937; font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; font-size: 13.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; color: #1F2937; }
+  .sub { margin: 4px 0 0; font-size: 12px; color: #6B7280; }
+  .print-btn { border: 1px solid #2563EB; background: #2563EB; color: #FFFFFF; border-radius: 6px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .print-btn:hover { background: #1D4ED8; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; padding: 12px 14px; }
+  .kpi-label { font-size: 11px; font-weight: 600; color: #6B7280; }
+  .kpi-val { margin-top: 4px; font-size: 20px; font-weight: 600; color: #1F2937; }
+  .card { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .section-head { padding: 12px 16px; background: #F7F8FA; border-bottom: 1px solid #E5E7EB; font-size: 12px; font-weight: 600; color: #1F2937; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; background: #F9FAFB; color: #6B7280; font-size: 11px; font-weight: 600; padding: 10px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; }
+  td { padding: 10px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; vertical-align: top; }
+  th:last-child, td:last-child { border-right: none; }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; white-space: nowrap; }
+  .nowrap { white-space: nowrap; }
+  .mono { font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .muted { color: #6B7280; font-size: 11px; margin-top: 2px; }
+  .small { font-size: 11.5px; min-width: 140px; }
+  .mod-badge { display: inline-block; background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; border-radius: 999px; padding: 1px 7px; font-size: 10.5px; font-weight: 600; }
+  .empty { text-align: center; color: #6B7280; padding: 24px; }
+  .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 8px; }
+  @media print {
+    body { background: #FFFFFF; padding: 0; }
+    .print-btn { display: none; }
+    .card { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>${escapeHtml(titleText)}</h1>
+        <p class="sub">${escapeHtml(options.scopeLabel)} · Generated: ${escapeHtml(generatedAt)}</p>
+      </div>
+      <button type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    ${summaryHtml}
+    ${weeklyTableHtml}
+    ${dailyTableHtml}
+    <div class="footer">SAP GLAZING · Attendance Report</div>
+  </div>
+</body>
+</html>`;
+}
