@@ -13,7 +13,7 @@ if not exist "node_modules" (
 )
 
 if not exist ".next\BUILD_ID" (
-    echo Building SAP Attendance...
+    echo Building SAP GLAZING...
     call npm.cmd run build
     if errorlevel 1 (
         echo Build failed.

@@ -56,11 +56,6 @@ export function getAppTimezone(): string {
   }
 }
 
-export function getLateAfterTime(): string {
-  const val = process.env.LATE_AFTER_TIME?.trim() || '09:30';
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(val) ? val : '09:30';
-}
-
 export function getSessionTtlDays(): number {
   const parsed = Number(process.env.SESSION_TTL_DAYS);
   if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 30) {

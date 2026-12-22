@@ -6,7 +6,7 @@ import {
   OFFICE_LONGITUDE,
   TIME_PATTERN,
 } from './constants';
-import { getAppTimezone, getLateAfterTime } from './env';
+import { getAppTimezone } from './env';
 
 export function getNowDateParts(timezone = getAppTimezone()): {
   date: string;
@@ -86,13 +86,6 @@ export function calculateTotalHours(
   const end = timeToMinutes(checkOut);
   if (start === null || end === null || end < start) return null;
   return Math.round(((end - start) / 60) * 100) / 100;
-}
-
-export function isLateCheckIn(checkIn: string): boolean {
-  const start = timeToMinutes(checkIn);
-  const cutoff = timeToMinutes(getLateAfterTime());
-  if (start === null || cutoff === null) return false;
-  return start > cutoff;
 }
 
 export function getMonthDatePrefix(monthStr: string): {

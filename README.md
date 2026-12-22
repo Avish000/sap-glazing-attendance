@@ -1,96 +1,81 @@
-# SAP Attendance
+# SAP GLAZING (v1)
 
-Simple, secure, mobile-friendly office attendance app built with Next.js (App Router), TypeScript, Tailwind CSS, and MongoDB Atlas — ready to deploy on Netlify with `@netlify/plugin-nextjs`.
+Simple, secure, mobile-friendly office attendance PWA built with Next.js 15 (App Router), TypeScript, Tailwind CSS, and MongoDB Atlas — deployed on Netlify with `@netlify/plugin-nextjs`.
 
 ## Features
 
-- **Calm, utilitarian light UI** (`#F7F8FA` background, `#FFFFFF` cards/tables, `#E5E7EB` borders, `#1F2937` text, `#2563EB` accent).
-- **User ID + Password Authentication** (auto-generated IDs like `USR-01`, `USR-02`, ...).
+- **Clean, calm light UI** (`#F7F8FA` background, `#FFFFFF` cards/tables, `#E5E7EB` borders, `#1F2937` text, `#2563EB` accent) with custom FacadeMart SVG logo & icons.
+- **PWA (`v1`)** — installable on Android, iPhone, and Desktop with `manifest.webmanifest`, `192`/`512`/`apple-touch-icon` PNGs, safe service worker (`public/sw.js`), and in-app **Install App** button.
+- **Name + Password Login** (case-insensitive Name match; `USR-XX` IDs kept strictly internal).
   - Passwords hashed with Node `crypto.scrypt` + random 16-byte salt (verified with `timingSafeEqual`).
-  - Revocable MongoDB-backed sessions stored as SHA-256 hashes with TTL expiration, delivered via signed `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookies.
-- **User Role (`/dashboard`)**
-  - Mark daily attendance (`Check In`, `Check Out`, or save status/note without check-in).
-  - Select status (`Present`, `Late`, `Half-Day`, `WFH`, `On Leave`), location (`Office`, `Field/Site`, `Remote`), optional area note, and short note/reason.
-  - Auto-calculated `totalHours`, monthly summary stats, monthly filter, and one-click CSV/JSON export of own history.
-- **Admin Role (`/admin`)**
-  - Today's summary across active users (including click-to-expand list of users not marked today).
-  - Create, edit, reset password, activate/deactivate, and delete User IDs (with confirmation modals).
-  - Add, edit, and delete any attendance record (with confirmation modal).
-  - Filter attendance logs by month, specific date, status, location, and search query.
-  - One-click CSV and JSON exports respecting active filters.
-  - Built-in database health indicator powered by `GET /api/health`.
+  - Revocable MongoDB-backed sessions (default **30 days**, TTL auto-cleanup), signed `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookies.
+- **4 Statuses Only:** `Present`, `Half-Day`, `WFH`, `On Leave` (`On Leave` styled red).
+- **6-Day Work Week (Mon–Sat):** Sundays are automatic **Weekly Holidays** (no check-in, no leave, no auto-check-in, no 10:30 AM notification).
+- **Default Check-In / Check-Out Page (`/checkin`)**
+  - Not checked in: Date + **Check In** + **On Leave**.
+  - **20m Office Geofence Auto Check-In** (`19.197033, 72.949823`) with server-side Haversine verification and a full-screen green tick **`Checked In!`** confirmation overlay.
+  - Checked in: Date + Check-In Time + **Check Out** button.
+  - Checked out: **Check-In Time** & **Check-Out Time** only.
+  - Sunday: **Weekly Holiday** card.
+- **Live Mandatory GPS & Dual Locks**
+  - Fresh browser GPS (`maximumAge: 0`) required on every check-in, check-out, and edit.
+  - Separate locked **`In:`** (check-in) and **`Out:`** (check-out) clickable Google Maps links; edits record their live GPS separately inside `Modified History`.
+- **Dashboard (`/dashboard`)**
+  - KPI cards (`Days Logged`, `Weekly Hours`, `Present`, `Half-Day`, `WFH`, `On Leave`), month & range pills, `My Report` table (`Date ↕ | Check In | Check Out | Hours | Status | Location | Modified / Action`), same-day-only editing, and HTML Table downloads (no `Modified` column in exports).
+- **Admin Console (`/admin`)**
+  - Daily summary + expandable `Not Marked` list, `Attendance Report`, collapsible `Weekly & Monthly Hours`, date-wise `Modified History` (with GPS pins), `Users` management, and CSV/Table exports.
+- **10:30 AM IST Web Push Phone Notifications**
+  - Bell **`Alerts`** toggle subscribes phones to real Web Push stored in MongoDB Atlas (`push_subscriptions`).
+  - Free Netlify Scheduled Function (`netlify/functions/checkin-reminder.mjs`) triggers daily at **`0 5 * * *` UTC (10:30 AM IST)** (skips Sundays and users already marked), with **`Check In`** and **`On Leave`** notification actions.
 
 ## Security Highlights
 
-- `MONGODB_URI` and `AUTH_SECRET` are read strictly from server environment variables.
-- Strict `zod` validation with `.strict()` schemas on every API route.
-- Recursive guard blocking MongoDB operator injection (`$`, `.`, null bytes, `__proto__`, `constructor`, `prototype`) in JSON bodies and query parameters.
-- Explicit field allowlisting in all MongoDB queries and updates.
-- Origin/Host CSRF checks on state-changing requests (`POST`, `PATCH`, `DELETE`).
-- Login rate limiting (per IP + User ID) and generic authentication error messages.
-- CSV export formula-injection protection (prefixes cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` with `'`).
-- Security response headers configured in `next.config.mjs` (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`, `Cache-Control: no-store` on `/api/*`).
+- All secrets (`MONGODB_URI`, `AUTH_SECRET`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`) read strictly from environment variables.
+- Strict `zod` validation with `.strict()` schemas, MongoDB operator-injection guard, CSRF origin checks, login rate limiting, CSV formula-injection protection, and security headers in `next.config.mjs`.
 
 ## Local Setup
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+cp .env.example .env.local
+# Fill MONGODB_URI, AUTH_SECRET, VAPID keys, and CRON_SECRET in .env.local
+npm run seed:admin
+npm run dev
+```
 
-2. Create `.env.local` from `.env.example`:
-   ```bash
-   cp .env.example .env.local
-   ```
+## Netlify Deployment
 
-3. Fill in `MONGODB_URI` and generate a strong `AUTH_SECRET`:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
+Pre-configured with `netlify.toml` (`@netlify/plugin-nextjs`, Node 22).
 
-4. Bootstrap the first Admin User ID (`USR-01`):
-   Set `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_DEPARTMENT`, and `INITIAL_ADMIN_PASSWORD` (8+ characters) in `.env.local`, then run:
-   ```bash
-   npm run seed:admin
-   ```
-   Remove `INITIAL_ADMIN_PASSWORD` from `.env.local` afterward.
+Required Environment Variables on Netlify:
+- `MONGODB_URI` — MongoDB Atlas connection string (`0.0.0.0/0` allowed in Network Access)
+- `MONGODB_DB_NAME` — `sap_attendance`
+- `AUTH_SECRET` — random 32+ byte hex secret
+- `APP_TIMEZONE` — `Asia/Kolkata`
+- `SESSION_TTL_DAYS` — `30` (default)
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY` — Web Push public key
+- `VAPID_PRIVATE_KEY` — Web Push private key
+- `VAPID_SUBJECT` — `mailto:admin@sapglazing.app`
+- `CRON_SECRET` — random secret protecting `/api/cron/checkin-reminder`
 
-5. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-## Deploying to Netlify
-
-This project includes `netlify.toml` pre-configured with `@netlify/plugin-nextjs`.
-
-1. Push the repository to GitHub/GitLab/Bitbucket and import it into Netlify.
-2. In **Site Configuration → Environment variables**, set:
-   - `MONGODB_URI` — your MongoDB Atlas connection string (allowlist Netlify egress or `0.0.0.0/0` in Atlas Network Access as appropriate for your security policy).
-   - `MONGODB_DB_NAME` — optional (defaults to `sap_attendance`).
-   - `AUTH_SECRET` — random 32+ byte hex secret.
-   - `APP_TIMEZONE` — optional IANA timezone (e.g., `Asia/Kolkata`, `America/New_York`, defaults to `UTC`).
-   - `LATE_AFTER_TIME` — optional 24h cutoff (defaults to `09:30`).
-   - `SESSION_TTL_DAYS` — optional (defaults to `7`).
-3. Deploy the site.
-4. Run `npm run seed:admin` once from your local machine pointing at the Atlas URI to create `USR-01` (the initial admin).
-5. Verify the deployment at `/api/health` (`{ "status": "ok", "database": "connected" }`).
+Verify live health at `GET /api/health` and push config at `GET /api/notifications/public-key`.
 
 ## API Endpoints
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | MongoDB connectivity check |
-| `POST` | `/api/auth/login` | Public | Sign in with `userId` + `password` |
+| `GET` | `/api/health` | Public | Database connectivity check |
+| `POST` | `/api/auth/login` | Public | Sign in with Name + password |
 | `POST` | `/api/auth/logout` | Auth | Revoke session and clear cookie |
-| `GET` | `/api/auth/me` | Auth | Current authenticated user profile |
-| `GET` | `/api/attendance` | Auth | List attendance (self for users, filtered all for admins) |
-| `POST` | `/api/attendance` | Auth | Check-in/out/save today (users) or create entry (admins) |
-| `PATCH` | `/api/attendance/[id]` | Auth | Edit own today note/status (users) or any entry (admins) |
+| `GET` | `/api/auth/me` | Auth | Current authenticated user |
+| `GET` | `/api/attendance` | Auth | List attendance records |
+| `POST` | `/api/attendance` | Auth | `auto_check_in`, `check_in`, `check_out`, `on_leave`, `save`, or admin create |
+| `PATCH` | `/api/attendance/[id]` | Auth | Edit today's record (users, GPS required) or any record (admins) |
 | `DELETE` | `/api/attendance/[id]` | Admin | Delete attendance record |
-| `GET` | `/api/attendance/export` | Auth | Download sanitized `csv` or `json` report |
-| `GET` | `/api/admin/summary` | Admin | Today's summary and unmarked users |
-| `GET` | `/api/admin/users` | Admin | List all users |
-| `POST` | `/api/admin/users` | Admin | Create user with auto-generated `USR-XX` ID |
-| `PATCH` | `/api/admin/users/[userId]` | Admin | Update user, toggle active status, or reset password |
-| `DELETE` | `/api/admin/users/[userId]` | Admin | Delete user (preserves historical logs) |
+| `GET` | `/api/attendance/export` | Auth | Download HTML Table or CSV report (JSON admin-only) |
+| `GET` | `/api/notifications/public-key` | Public | VAPID public key status |
+| `POST` / `DELETE` | `/api/notifications/subscribe` | Auth | Save or remove phone Web Push subscription |
+| `GET` / `POST` | `/api/cron/checkin-reminder` | Cron Secret | Send 10:30 AM IST phone push reminders (skips Sundays) |
+| `GET` | `/api/admin/summary` | Admin | Today's summary & unmarked users |
+| `GET` / `POST` | `/api/admin/users` | Admin | List or create users |
+| `PATCH` / `DELETE` | `/api/admin/users/[userId]` | Admin | Update, deactivate/reactivate, reset password, or delete user |

@@ -25,9 +25,6 @@ export const STATUS_BADGE_STYLES: Record<string, string> = {
   'Half-Day': 'bg-indigo-50 text-indigo-700 border-indigo-200',
   WFH: 'bg-blue-50 text-blue-700 border-blue-200',
   'On Leave': 'bg-red-50 text-red-700 border-red-200',
-  // Legacy styles kept only for displaying older saved records
-  Late: 'bg-amber-50 text-amber-700 border-amber-200',
-  Absent: 'bg-red-50 text-red-700 border-red-200',
 };
 
 export const DEPARTMENT_SUGGESTIONS = [
