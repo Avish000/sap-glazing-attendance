@@ -16,6 +16,7 @@ import {
   MapPin,
   Plus,
   Search,
+  Table2,
   Trash2,
   UserCheck,
   UserPlus,
@@ -90,7 +91,9 @@ export function AdminDashboard({
   initialToday,
   initialTimezone,
 }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<'attendance' | 'weekly' | 'history' | 'users'>('attendance');
+  const [activeTab, setActiveTab] = useState<
+    'attendance' | 'matrix' | 'weekly' | 'history' | 'users'
+  >('attendance');
   const [today, setToday] = useState(initialToday);
   const [timezone, setTimezone] = useState(initialTimezone);
 
@@ -307,6 +310,84 @@ export function AdminDashboard({
         ...calculateWeeklyAndMonthlyHours(u.items),
       }));
   }, [records]);
+
+  // Monthly summary matrix: Name (left) | Dates (middle) | Working Hours (right) + bottom summation
+  const monthlyMatrix = useMemo(() => {
+    const isSingleMonth = !startMonth && !endMonth && /^\d{4}-\d{2}$/.test(month);
+    let dates: string[] = [];
+    if (isSingleMonth) {
+      const [yStr, mStr] = month.split('-');
+      const year = Number(yStr);
+      const m = Number(mStr);
+      const lastDay = new Date(Date.UTC(year, m, 0)).getUTCDate();
+      for (let d = 1; d <= lastDay; d += 1) {
+        dates.push(`${month}-${String(d).padStart(2, '0')}`);
+      }
+    } else {
+      dates = Array.from(new Set(records.map((r) => r.date))).sort();
+    }
+
+    const userMap = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        roleDepartment: string;
+        byDate: Map<string, AttendanceRecordDTO>;
+        totalHours: number;
+      }
+    >();
+    for (const r of records) {
+      let entry = userMap.get(r.userId);
+      if (!entry) {
+        entry = {
+          userId: r.userId,
+          name: r.name,
+          roleDepartment: r.roleDepartment,
+          byDate: new Map(),
+          totalHours: 0,
+        };
+        userMap.set(r.userId, entry);
+      }
+      entry.byDate.set(r.date, r);
+      if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
+        entry.totalHours += r.totalHours;
+      }
+    }
+
+    const rows = Array.from(userMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    const dayTotals = new Map<string, number>();
+    let grandTotal = 0;
+    for (const d of dates) dayTotals.set(d, 0);
+    for (const u of rows) {
+      grandTotal += u.totalHours;
+      for (const d of dates) {
+        const rec = u.byDate.get(d);
+        if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+          dayTotals.set(d, (dayTotals.get(d) ?? 0) + rec.totalHours);
+        }
+      }
+    }
+
+    const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const dateMeta = dates.map((dateStr) => {
+      const [yy, mm, dd] = dateStr.split('-').map(Number);
+      const dow = new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay();
+      return {
+        dateStr,
+        label: isSingleMonth
+          ? String(dd).padStart(2, '0')
+          : `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`,
+        letter: dayLetters[dow] ?? '',
+        isSunday: dow === 0,
+      };
+    });
+
+    return { dateMeta, rows, dayTotals, grandTotal };
+  }, [records, month, startMonth, endMonth]);
 
   // Group modifications cleanly by edit date (newest date first)
   const modificationGroups = useMemo(() => {
@@ -655,6 +736,18 @@ export function AdminDashboard({
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('matrix')}
+          className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === 'matrix'
+              ? 'border-app-accent text-app-accent'
+              : 'border-transparent text-app-muted hover:text-app-text'
+          }`}
+        >
+          <Table2 className="h-4 w-4" />
+          Monthly Summary
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('weekly')}
           className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
             activeTab === 'weekly'
@@ -691,8 +784,11 @@ export function AdminDashboard({
         </button>
       </div>
 
-      {/* Filters (shared by Attendance Report, Weekly & History tabs) */}
-      {(activeTab === 'attendance' || activeTab === 'weekly' || activeTab === 'history') && (
+      {/* Filters (shared by Attendance Report, Monthly Summary, Weekly & History tabs) */}
+      {(activeTab === 'attendance' ||
+        activeTab === 'matrix' ||
+        activeTab === 'weekly' ||
+        activeTab === 'history') && (
         <div className="card p-4 space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 max-w-sm">
@@ -1109,6 +1205,140 @@ export function AdminDashboard({
                   </div>
                 );
               })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Monthly Summary Matrix Tab: Name (left) | Dates (middle) | Working Hours (right) + bottom summation */}
+      {activeTab === 'matrix' && (
+        <section className="card overflow-hidden">
+          {loadingLogs ? (
+            <div className="px-5 py-10 text-center text-sm text-app-muted">
+              Loading monthly summary...
+            </div>
+          ) : monthlyMatrix.rows.length === 0 ? (
+            <div className="px-5 py-10 text-center text-sm text-app-muted">
+              No attendance records found for this period.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-xs">
+                <thead className="border-b border-app-border bg-app-bg text-app-muted font-medium">
+                  <tr>
+                    <th className="sticky left-0 z-10 min-w-[145px] border-r border-app-border bg-app-bg px-3.5 py-2.5 text-left">
+                      Name
+                    </th>
+                    {monthlyMatrix.dateMeta.map((d) => (
+                      <th
+                        key={d.dateStr}
+                        title={formatDisplayDate(d.dateStr)}
+                        className={`min-w-[34px] border-r border-gray-100 px-1.5 py-2 text-center ${
+                          d.isSunday ? 'bg-blue-50 text-app-accent' : ''
+                        }`}
+                      >
+                        <div>{d.label}</div>
+                        <div className="text-[10px] font-normal opacity-80">{d.letter}</div>
+                      </th>
+                    ))}
+                    <th className="min-w-[96px] border-l border-app-border bg-app-bg px-3.5 py-2.5 text-right whitespace-nowrap">
+                      Working Hours
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-app-border">
+                  {monthlyMatrix.rows.map((u) => (
+                    <tr key={u.userId} className="hover:bg-app-bg/40">
+                      <td className="sticky left-0 z-10 border-r border-app-border bg-white px-3.5 py-2.5 whitespace-nowrap">
+                        <div className="font-medium text-app-text">{u.name}</div>
+                        <div className="text-[11px] text-app-muted">{u.roleDepartment}</div>
+                      </td>
+                      {monthlyMatrix.dateMeta.map((d) => {
+                        const rec = u.byDate.get(d.dateStr);
+                        const sunBg = d.isSunday ? 'bg-slate-50/80' : '';
+                        if (!rec) {
+                          return (
+                            <td
+                              key={d.dateStr}
+                              className={`border-r border-gray-100 px-1.5 py-2 text-center text-gray-300 ${sunBg}`}
+                            >
+                              —
+                            </td>
+                          );
+                        }
+                        if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+                          return (
+                            <td
+                              key={d.dateStr}
+                              className={`border-r border-gray-100 px-1.5 py-2 text-center font-medium text-app-text whitespace-nowrap ${sunBg}`}
+                            >
+                              {rec.totalHours.toFixed(1)}
+                            </td>
+                          );
+                        }
+                        if (rec.status === 'On Leave') {
+                          return (
+                            <td
+                              key={d.dateStr}
+                              className="border-r border-gray-100 bg-red-50 px-1.5 py-2 text-center font-semibold text-red-700"
+                              title="On Leave"
+                            >
+                              L
+                            </td>
+                          );
+                        }
+                        const tag =
+                          rec.status === 'WFH'
+                            ? 'W'
+                            : rec.status === 'Half-Day'
+                              ? 'H'
+                              : 'P';
+                        const colorClass =
+                          rec.status === 'WFH'
+                            ? 'text-blue-700'
+                            : rec.status === 'Half-Day'
+                              ? 'text-indigo-700'
+                              : 'text-emerald-700';
+                        return (
+                          <td
+                            key={d.dateStr}
+                            className={`border-r border-gray-100 px-1.5 py-2 text-center font-semibold ${colorClass} ${sunBg}`}
+                            title={rec.status}
+                          >
+                            {tag}
+                          </td>
+                        );
+                      })}
+                      <td className="border-l border-app-border px-3.5 py-2.5 text-right font-semibold text-app-accent whitespace-nowrap">
+                        {u.totalHours.toFixed(2)}h
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t-2 border-blue-200 bg-blue-50/70">
+                  <tr>
+                    <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3.5 py-2.5 font-semibold text-blue-900 whitespace-nowrap">
+                      Total Working Hours
+                    </td>
+                    {monthlyMatrix.dateMeta.map((d) => {
+                      const val = monthlyMatrix.dayTotals.get(d.dateStr) ?? 0;
+                      return (
+                        <td
+                          key={d.dateStr}
+                          className={`border-r border-blue-100 px-1.5 py-2 text-center font-semibold whitespace-nowrap ${
+                            val > 0 ? 'text-app-text' : 'text-blue-200'
+                          }`}
+                        >
+                          {val > 0 ? val.toFixed(1) : '—'}
+                        </td>
+                      );
+                    })}
+                    <td className="border-l border-blue-200 bg-blue-100/80 px-3.5 py-2.5 text-right font-bold text-blue-800 whitespace-nowrap">
+                      {monthlyMatrix.grandTotal.toFixed(2)}h
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           )}
         </section>
