@@ -359,7 +359,7 @@ export function buildAttendanceHtmlReport(
 
   let dailyRows = '';
   if (options.showUserColumn) {
-    // Admin report: group entries by Date first — single date header row, then people below it
+    // Admin report: first "Date" column merged with rowspan so each date appears once in its own box
     const byDate = new Map<string, AttendanceRecordDTO[]>();
     for (const r of chronologicalRecords) {
       const group = byDate.get(r.date);
@@ -368,36 +368,34 @@ export function buildAttendanceHtmlReport(
     }
 
     dailyRows = Array.from(byDate.entries())
-      .map(([dateKey, items]) => {
-        const countLabel = items.length === 1 ? '1 person' : `${items.length} people`;
-        const dateHeader = `
-        <tr style="background:#EFF6FF;">
-          <td colspan="6" style="padding:9px 12px;border-top:1px solid #BFDBFE;border-bottom:1px solid #BFDBFE;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <strong style="color:#1E3A8A;font-size:13px;">${escapeHtml(formatDisplayDate(dateKey))}</strong>
-              <span style="color:#2563EB;font-size:11px;font-weight:600;">${escapeHtml(countLabel)}</span>
-            </div>
-          </td>
-        </tr>`;
-        const memberRows = items
-          .map((r) => {
+      .map(([dateKey, items]) =>
+        items
+          .map((r, idx) => {
             const hrsText =
               typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)
                 ? `${r.totalHours.toFixed(2)}h`
                 : '—';
+            const isLastInGroup = idx === items.length - 1;
+            const rowBorder = isLastInGroup
+              ? 'border-bottom:1.5px solid #D1D5DB;'
+              : '';
+            const dateCell =
+              idx === 0
+                ? `<td rowspan="${items.length}" class="nowrap" style="vertical-align:middle;background:#F9FAFB;border-right:1px solid #E5E7EB;border-bottom:1.5px solid #D1D5DB;font-weight:600;color:#1F2937;">${escapeHtml(formatDisplayDate(dateKey))}</td>`
+                : '';
             return `
         <tr>
-          <td><strong>${escapeHtml(r.name)}</strong><div class="muted">${escapeHtml(r.roleDepartment)}</div></td>
-          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkIn))}</td>
-          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkOut))}</td>
-          <td class="nowrap mono">${escapeHtml(hrsText)}</td>
-          <td class="nowrap">${statusPillHtml(r.status)}</td>
-          <td class="nowrap mono">${buildLocCell(r)}</td>
+          ${dateCell}
+          <td style="${rowBorder}"><strong>${escapeHtml(r.name)}</strong><div class="muted">${escapeHtml(r.roleDepartment)}</div></td>
+          <td class="nowrap mono" style="${rowBorder}">${escapeHtml(formatTime12h(r.checkIn))}</td>
+          <td class="nowrap mono" style="${rowBorder}">${escapeHtml(formatTime12h(r.checkOut))}</td>
+          <td class="nowrap mono" style="${rowBorder}">${escapeHtml(hrsText)}</td>
+          <td class="nowrap" style="${rowBorder}">${statusPillHtml(r.status)}</td>
+          <td class="nowrap mono" style="${rowBorder}">${buildLocCell(r)}</td>
         </tr>`;
           })
-          .join('');
-        return dateHeader + memberRows;
-      })
+          .join('')
+      )
       .join('');
   } else {
     dailyRows = chronologicalRecords
@@ -429,7 +427,8 @@ export function buildAttendanceHtmlReport(
         <table>
           <thead>
             <tr>
-              <th>${options.showUserColumn ? 'Name' : 'Date'}</th>
+              <th>Date</th>
+              ${options.showUserColumn ? '<th>Name</th>' : ''}
               <th>Check In</th>
               <th>Check Out</th>
               <th>Hours</th>
@@ -438,13 +437,13 @@ export function buildAttendanceHtmlReport(
             </tr>
           </thead>
           <tbody>
-            ${dailyRows || `<tr><td colspan="6" class="empty">No attendance records found.</td></tr>`}
+            ${dailyRows || `<tr><td colspan="${options.showUserColumn ? 7 : 6}" class="empty">No attendance records found.</td></tr>`}
           </tbody>
           ${
             chronologicalRecords.length > 0
               ? `<tfoot>
             <tr style="background:#F9FAFB;font-weight:600;">
-              <td colspan="3" style="color:#6B7280;font-size:12px;">Total Hours</td>
+              <td colspan="${options.showUserColumn ? 4 : 3}" style="color:#6B7280;font-size:12px;">Total Hours</td>
               <td class="nowrap mono" style="color:#2563EB;">${grandTotalHours.toFixed(2)}h</td>
               <td colspan="2"></td>
             </tr>
