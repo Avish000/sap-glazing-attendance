@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { PwaInstallButton } from './PwaInstaller';
 
 export function LoginForm({ isConfigured = true }: { isConfigured?: boolean }) {
   const router = useRouter();
@@ -151,7 +152,11 @@ export function LoginForm({ isConfigured = true }: { isConfigured?: boolean }) {
           </button>
         </form>
 
-        <p className="mt-5 text-center text-xs text-app-muted">
+        <div className="mt-4 flex justify-center">
+          <PwaInstallButton />
+        </div>
+
+        <p className="mt-4 text-center text-xs text-app-muted">
           Forgot your password? Contact your administrator to reset it.
         </p>
       </div>
