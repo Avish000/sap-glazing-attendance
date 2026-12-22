@@ -45,28 +45,18 @@ export function escapeRegex(literal: string): string {
 }
 
 /**
- * Sanitizes CSV cell values against spreadsheet formula injection
- * (Excel / LibreOffice / Google Sheets) and applies RFC 4180 quoting.
+ * Cleans string cell values for Excel (.xlsx) exports (strips null bytes and
+ * normalizes line breaks).
  */
-export function sanitizeCsvCell(value: unknown): string {
+export function sanitizeSpreadsheetText(value: unknown): string {
   if (value === null || value === undefined) {
     return '';
   }
 
-  let str = String(value).replace(/\0/g, '');
-  // Normalize line breaks inside cells to single spaces for cleaner sheet viewing
-  str = str.replace(/\r\n|\r|\n/g, ' ');
-
-  // Prevent formula injection even if preceded by leading whitespace
-  if (/^[\s]*[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-
-  if (str.includes('"') || str.includes(',') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-
-  return str;
+  return String(value)
+    .replace(/\0/g, '')
+    .replace(/\r\n|\r|\n/g, ' ')
+    .trim();
 }
 
 export function getClientIp(req: NextRequest): string {

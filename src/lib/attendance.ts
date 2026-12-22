@@ -12,9 +12,7 @@ import {
   formatTime12h,
   formatTimestamp12h,
   getGoogleMapsUrl,
-  getWeekRangeForDate,
 } from './datetime';
-import { sanitizeCsvCell } from './security';
 
 const MAX_HISTORY_ENTRIES = 50;
 
@@ -118,60 +116,6 @@ export function toAttendanceDTO(doc: StoredAttendance): AttendanceRecordDTO {
   };
 }
 
-export function buildAttendanceCsv(records: AttendanceRecordDTO[]): string {
-  const chronological = [...records].sort((a, b) => {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-
-  const headers = [
-    'Name',
-    'Department',
-    'Date',
-    'Week (Mon-Sun)',
-    'Check In',
-    'Check Out',
-    'Hours',
-    'Status',
-    'Check-In Latitude',
-    'Check-In Longitude',
-    'Check-In Google Maps Link',
-    'Check-Out Latitude',
-    'Check-Out Longitude',
-    'Check-Out Google Maps Link',
-  ];
-
-  const lines = [headers.map(sanitizeCsvCell).join(',')];
-
-  for (const r of chronological) {
-    const week = getWeekRangeForDate(r.date);
-    const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
-    const outMapUrl = getGoogleMapsUrl(r.checkOutLatitude, r.checkOutLongitude);
-    lines.push(
-      [
-        r.name,
-        r.roleDepartment,
-        r.date,
-        week.label,
-        r.checkIn ? formatTime12h(r.checkIn) : '',
-        r.checkOut ? formatTime12h(r.checkOut) : '',
-        typeof r.totalHours === 'number' ? r.totalHours.toFixed(2) : '',
-        r.status,
-        typeof r.latitude === 'number' ? r.latitude.toFixed(6) : '',
-        typeof r.longitude === 'number' ? r.longitude.toFixed(6) : '',
-        inMapUrl ?? '',
-        typeof r.checkOutLatitude === 'number' ? r.checkOutLatitude.toFixed(6) : '',
-        typeof r.checkOutLongitude === 'number' ? r.checkOutLongitude.toFixed(6) : '',
-        outMapUrl ?? '',
-      ]
-        .map(sanitizeCsvCell)
-        .join(',')
-    );
-  }
-
-  return `${lines.join('\r\n')}\r\n`;
-}
-
 export function buildWeeklySummaryData(records: AttendanceRecordDTO[]) {
   const byUser = new Map<
     string,
@@ -206,38 +150,6 @@ export function buildWeeklySummaryData(records: AttendanceRecordDTO[]) {
     });
 }
 
-export function buildWeeklySummaryCsv(records: AttendanceRecordDTO[]): string {
-  const headers = [
-    'Name',
-    'Department',
-    'Week (Mon-Sun)',
-    'Days Logged',
-    'Weekly Hours',
-    'Total Hours',
-  ];
-
-  const lines = [headers.map(sanitizeCsvCell).join(',')];
-
-  for (const u of buildWeeklySummaryData(records)) {
-    for (const w of u.weeks) {
-      lines.push(
-        [
-          u.name,
-          u.roleDepartment,
-          w.label,
-          w.days,
-          w.hours.toFixed(2),
-          u.totalHours.toFixed(2),
-        ]
-          .map(sanitizeCsvCell)
-          .join(',')
-      );
-    }
-  }
-
-  return `${lines.join('\r\n')}\r\n`;
-}
-
 function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -260,7 +172,7 @@ function statusPillHtml(status: string): string {
 
 export type ExportSection = 'attendance' | 'summary' | 'hours' | 'history';
 
-function resolveReportDates(
+export function resolveReportDates(
   records: AttendanceRecordDTO[],
   view: 'weekly' | 'monthly' | 'all',
   period: string
@@ -279,7 +191,7 @@ function resolveReportDates(
   return Array.from(new Set(records.map((r) => r.date))).sort();
 }
 
-function getModifiedDateKeysForRecord(
+export function getModifiedDateKeysForRecord(
   r: AttendanceRecordDTO,
   timezone: string
 ): Set<string> {
@@ -301,110 +213,6 @@ function getModifiedDateKeysForRecord(
     }
   }
   return keys;
-}
-
-export function buildSimpleAdminAttendanceCsv(records: AttendanceRecordDTO[]): string {
-  const chronological = [...records].sort((a, b) => {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
-  const lines = [['User', 'Date', 'Check In', 'Check Out'].map(sanitizeCsvCell).join(',')];
-  for (const r of chronological) {
-    lines.push(
-      [
-        r.name,
-        formatDisplayDate(r.date),
-        r.checkIn ? formatTime12h(r.checkIn) : '',
-        r.checkOut ? formatTime12h(r.checkOut) : '',
-      ]
-        .map(sanitizeCsvCell)
-        .join(',')
-    );
-  }
-  return `${lines.join('\r\n')}\r\n`;
-}
-
-export function buildHoursMatrixCsv(
-  records: AttendanceRecordDTO[],
-  view: 'weekly' | 'monthly' | 'all',
-  period: string
-): string {
-  const dates = resolveReportDates(records, view, period);
-  const userMap = new Map<
-    string,
-    { userId: string; name: string; byDate: Map<string, number>; totalHours: number }
-  >();
-  for (const r of records) {
-    let entry = userMap.get(r.userId);
-    if (!entry) {
-      entry = { userId: r.userId, name: r.name, byDate: new Map(), totalHours: 0 };
-      userMap.set(r.userId, entry);
-    }
-    if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
-      entry.byDate.set(r.date, r.totalHours);
-      entry.totalHours += r.totalHours;
-    }
-  }
-  const usersSorted = Array.from(userMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-  const headers = ['Name', ...dates, 'Total Hours'];
-  const lines = [headers.map(sanitizeCsvCell).join(',')];
-
-  for (const u of usersSorted) {
-    const rowVals = dates.map((d) => {
-      const h = u.byDate.get(d);
-      return typeof h === 'number' ? h.toFixed(2) : '';
-    });
-    lines.push([u.name, ...rowVals, u.totalHours.toFixed(2)].map(sanitizeCsvCell).join(','));
-  }
-  return `${lines.join('\r\n')}\r\n`;
-}
-
-export function buildModifiedHistoryMatrixCsv(
-  records: AttendanceRecordDTO[],
-  view: 'weekly' | 'monthly' | 'all',
-  period: string,
-  timezone: string
-): string {
-  const userMap = new Map<string, { userId: string; name: string }>();
-  const editedSet = new Set<string>();
-  const editDates: string[] = [];
-
-  for (const r of records) {
-    if (!userMap.has(r.userId)) {
-      userMap.set(r.userId, { userId: r.userId, name: r.name });
-    }
-    const modDates = getModifiedDateKeysForRecord(r, timezone);
-    for (const d of modDates) {
-      editedSet.add(`${d}|${r.userId}`);
-      editDates.push(d);
-    }
-  }
-
-  const usersSorted = Array.from(userMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-  const dates = Array.from(
-    new Set([...resolveReportDates(records, view, period), ...editDates])
-  ).sort();
-
-  const lines = [['Date', ...usersSorted.map((u) => u.name)].map(sanitizeCsvCell).join(',')];
-  const editCounts = new Array<number>(usersSorted.length).fill(0);
-
-  for (const d of dates) {
-    const cells = usersSorted.map((u, idx) => {
-      const yes = editedSet.has(`${d}|${u.userId}`);
-      if (yes) editCounts[idx] = (editCounts[idx] ?? 0) + 1;
-      return yes ? 'Yes' : 'No';
-    });
-    lines.push([formatDisplayDate(d), ...cells].map(sanitizeCsvCell).join(','));
-  }
-
-  if (usersSorted.length > 0) {
-    lines.push(['Total Edited Days', ...editCounts].map(sanitizeCsvCell).join(','));
-  }
-  return `${lines.join('\r\n')}\r\n`;
 }
 
 export function buildAttendanceHtmlReport(

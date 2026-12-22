@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  buildAttendanceCsv,
   buildAttendanceHtmlReport,
-  buildHoursMatrixCsv,
-  buildModifiedHistoryMatrixCsv,
-  buildSimpleAdminAttendanceCsv,
-  buildWeeklySummaryCsv,
   buildWeeklySummaryData,
   toAttendanceDTO,
   type ExportSection,
 } from '@/lib/attendance';
+import { buildAttendanceExcelBuffer } from '@/lib/excel';
 import { requireApiAuth } from '@/lib/auth';
 import {
   ATTENDANCE_LOCATIONS,
@@ -40,10 +36,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid query parameters.' }, { status: 400 });
   }
 
-  const format = sp.get('format')?.trim().toLowerCase() || 'csv';
-  if (format !== 'csv' && format !== 'json' && format !== 'html') {
+  const format = sp.get('format')?.trim().toLowerCase() || 'xlsx';
+  if (format !== 'xlsx' && format !== 'json' && format !== 'html') {
     return NextResponse.json(
-      { error: 'Format must be html, csv, or json.' },
+      { error: 'Format must be xlsx, html, or json.' },
       { status: 400 }
     );
   }
@@ -230,21 +226,23 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const csv = isAdmin
-      ? section === 'history'
-        ? buildModifiedHistoryMatrixCsv(records, view, dateLabel, timezone)
-        : section === 'summary' || section === 'hours'
-          ? buildHoursMatrixCsv(records, view, dateLabel)
-          : buildSimpleAdminAttendanceCsv(records)
-      : view === 'weekly'
-        ? buildWeeklySummaryCsv(records)
-        : buildAttendanceCsv(records);
+    const excelBuffer = await buildAttendanceExcelBuffer(records, {
+      view,
+      section,
+      period: dateLabel,
+      scopeLabel: isAdmin
+        ? 'All Users (Admin Report)'
+        : `${auth.user.name} · ${auth.user.department}`,
+      timezone,
+      isAdmin,
+    });
 
-    return new NextResponse(csv, {
+    return new NextResponse(new Uint8Array(excelBuffer), {
       status: 200,
       headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${filenameBase}.csv"`,
+        'Content-Type':
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${filenameBase}.xlsx"`,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
       },
