@@ -351,28 +351,12 @@ export function buildHoursMatrixCsv(
   const headers = ['Name', ...dates, 'Total Hours'];
   const lines = [headers.map(sanitizeCsvCell).join(',')];
 
-  const dayTotals = new Array<number>(dates.length).fill(0);
-  let grandTotal = 0;
-
   for (const u of usersSorted) {
-    grandTotal += u.totalHours;
-    const rowVals = dates.map((d, idx) => {
+    const rowVals = dates.map((d) => {
       const h = u.byDate.get(d);
-      if (typeof h === 'number') {
-        dayTotals[idx] = (dayTotals[idx] ?? 0) + h;
-        return h.toFixed(2);
-      }
-      return '';
+      return typeof h === 'number' ? h.toFixed(2) : '';
     });
     lines.push([u.name, ...rowVals, u.totalHours.toFixed(2)].map(sanitizeCsvCell).join(','));
-  }
-
-  if (usersSorted.length > 0) {
-    lines.push(
-      ['Total Hours', ...dayTotals.map((v) => (v > 0 ? v.toFixed(2) : '')), grandTotal.toFixed(2)]
-        .map(sanitizeCsvCell)
-        .join(',')
-    );
   }
   return `${lines.join('\r\n')}\r\n`;
 }
@@ -743,19 +727,6 @@ export function buildAttendanceHtmlReport(
       a.name.localeCompare(b.name)
     );
 
-    const dayTotals = new Map<string, number>();
-    let totalAllHours = 0;
-    for (const d of dates) dayTotals.set(d, 0);
-    for (const u of usersSorted) {
-      totalAllHours += u.totalHours;
-      for (const d of dates) {
-        const rec = u.byDate.get(d);
-        if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
-          dayTotals.set(d, (dayTotals.get(d) ?? 0) + rec.totalHours);
-        }
-      }
-    }
-
     const dateHeaders = dates
       .map((dateStr) => {
         const [yy, mm, dd] = dateStr.split('-').map(Number);
@@ -796,24 +767,6 @@ export function buildAttendanceHtmlReport(
             })
             .join('');
 
-    const footerCells = dates
-      .map((dateStr) => {
-        const val = dayTotals.get(dateStr) ?? 0;
-        return `<td class="mx-cell" style="font-weight:600;color:${val > 0 ? '#1F2937' : '#CBD5E1'};">${val > 0 ? val.toFixed(2) : '—'}</td>`;
-      })
-      .join('');
-
-    const footer =
-      usersSorted.length > 0
-        ? `<tfoot>
-            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
-              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:700;">Total Hours</td>
-              ${footerCells}
-              <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${totalAllHours.toFixed(2)}h</td>
-            </tr>
-          </tfoot>`
-        : '';
-
     return wrapPage(
       `<table class="mx-table">
         <thead>
@@ -824,7 +777,6 @@ export function buildAttendanceHtmlReport(
           </tr>
         </thead>
         <tbody>${rows}</tbody>
-        ${footer}
       </table>`,
       '1400px'
     );
@@ -956,17 +908,6 @@ export function buildAttendanceHtmlReport(
       a.name.localeCompare(b.name)
     );
 
-    const dayTotals = new Map<string, number>();
-    for (const d of dates) dayTotals.set(d, 0);
-    for (const u of usersSorted) {
-      for (const d of dates) {
-        const rec = u.byDate.get(d);
-        if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
-          dayTotals.set(d, (dayTotals.get(d) ?? 0) + rec.totalHours);
-        }
-      }
-    }
-
     const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     const isSingleMonth = /^\d{4}-\d{2}$/.test(options.period);
 
@@ -1010,39 +951,21 @@ export function buildAttendanceHtmlReport(
       })
       .join('');
 
-    const footerCells = dates
-      .map((dateStr) => {
-        const val = dayTotals.get(dateStr) ?? 0;
-        return `<td class="mx-cell" style="font-weight:600;color:${val > 0 ? '#1F2937' : '#CBD5E1'};">${val > 0 ? val.toFixed(1) : '—'}</td>`;
-      })
-      .join('');
-
     return `
     <section class="card">
-      <div class="section-head">Monthly Summary (Name · Dates · Working Hours)</div>
+      <div class="section-head">Monthly Summary (Name · Dates · Total Hours)</div>
       <div class="table-wrap">
         <table class="mx-table">
           <thead>
             <tr>
               <th class="mx-name-th">Name</th>
               ${dateHeaders}
-              <th class="mx-total-th">Working Hours</th>
+              <th class="mx-total-th">Total Hours</th>
             </tr>
           </thead>
           <tbody>
             ${bodyRows || `<tr><td colspan="${dates.length + 2}" class="empty">No attendance records found for this month.</td></tr>`}
           </tbody>
-          ${
-            usersSorted.length > 0
-              ? `<tfoot>
-            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
-              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:600;">Total Hours</td>
-              ${footerCells}
-              <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${grandTotalHours.toFixed(2)}h</td>
-            </tr>
-          </tfoot>`
-              : ''
-          }
         </table>
       </div>
     </section>`;

@@ -1300,29 +1300,6 @@ export function AdminDashboard({
                     </tr>
                   ))}
                 </tbody>
-                <tfoot className="border-t-2 border-blue-200 bg-blue-50/70">
-                  <tr>
-                    <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3 py-2 font-semibold text-blue-900 whitespace-nowrap">
-                      Total Hours
-                    </td>
-                    {monthlyMatrix.dateMeta.map((d) => {
-                      const val = monthlyMatrix.dayTotals.get(d.dateStr) ?? 0;
-                      return (
-                        <td
-                          key={d.dateStr}
-                          className={`border-r border-blue-100 px-1 py-1.5 text-center font-semibold whitespace-nowrap ${
-                            val > 0 ? 'text-app-text' : 'text-blue-200'
-                          }`}
-                        >
-                          {val > 0 ? val.toFixed(1) : '—'}
-                        </td>
-                      );
-                    })}
-                    <td className="border-l border-blue-200 bg-blue-100/80 px-2.5 py-2 text-right font-bold text-blue-800 whitespace-nowrap">
-                      {monthlyMatrix.grandTotal.toFixed(2)}h
-                    </td>
-                  </tr>
-                </tfoot>
               </table>
             </div>
           )}
