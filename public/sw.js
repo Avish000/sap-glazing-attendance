@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sap-glazing-static-v3';
+const CACHE_NAME = 'sap-glazing-pwa-v1';
 const STATIC_ASSETS = [
   '/sap-logo.png',
   '/icons/icon-192.png',

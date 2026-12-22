@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { APP_VERSION } from '@/lib/constants';
 import { PwaInstallButton } from './PwaInstaller';
 
 export function LoginForm({ isConfigured = true }: { isConfigured?: boolean }) {
@@ -158,6 +159,9 @@ export function LoginForm({ isConfigured = true }: { isConfigured?: boolean }) {
 
         <p className="mt-4 text-center text-xs text-app-muted">
           Forgot your password? Contact your administrator to reset it.
+        </p>
+        <p className="mt-2 text-center text-[11px] font-medium text-app-muted/80">
+          SAP GLAZING · {APP_VERSION}
         </p>
       </div>
     </div>

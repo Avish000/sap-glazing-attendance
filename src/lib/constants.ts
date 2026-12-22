@@ -47,6 +47,9 @@ export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+// PWA / App release version (bump to v2, v3, ... on future releases)
+export const APP_VERSION = 'v1';
+
 // Office geofence for automatic check-in when opening the app
 export const OFFICE_LATITUDE = 19.197033;
 export const OFFICE_LONGITUDE = 72.949823;

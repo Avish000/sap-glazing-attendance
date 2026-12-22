@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { LogOut, ShieldCheck } from 'lucide-react';
+import { APP_VERSION } from '@/lib/constants';
 import type { SafeUser } from '@/lib/types';
 import { NotificationToggle } from './NotificationToggle';
 import { PwaInstallButton } from './PwaInstaller';
@@ -39,8 +40,11 @@ export function AppHeader({ user }: { user: SafeUser }) {
               height={36}
               className="h-9 w-9 shrink-0 rounded-md object-cover border border-app-border"
             />
-            <span className="text-base font-semibold tracking-wide text-app-text">
+            <span className="inline-flex items-center gap-1.5 text-base font-semibold tracking-wide text-app-text">
               SAP GLAZING
+              <span className="rounded border border-app-border bg-app-bg px-1.5 py-0.5 text-[10px] font-medium leading-none text-app-muted">
+                {APP_VERSION}
+              </span>
             </span>
           </Link>
 
