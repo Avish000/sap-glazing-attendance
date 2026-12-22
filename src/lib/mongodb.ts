@@ -28,6 +28,18 @@ export interface SessionDoc {
   createdAt: Date;
 }
 
+export interface PushSubscriptionDoc {
+  _id?: ObjectId;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface AttendanceDoc {
   _id?: ObjectId;
   userId: string;
@@ -95,6 +107,10 @@ async function ensureIndexes(db: Db): Promise<void> {
           .createIndex({ userId: 1, date: 1 }, { unique: true }),
         db.collection<AttendanceDoc>('attendance').createIndex({ date: -1 }),
         db.collection<AttendanceDoc>('attendance').createIndex({ status: 1, date: -1 }),
+        db
+          .collection<PushSubscriptionDoc>('push_subscriptions')
+          .createIndex({ endpoint: 1 }, { unique: true }),
+        db.collection<PushSubscriptionDoc>('push_subscriptions').createIndex({ userId: 1 }),
       ]);
     })().catch((err) => {
       global.__sapAttendanceIndexesReady = undefined;
@@ -110,6 +126,7 @@ export async function getCollections(): Promise<{
   sessions: Collection<SessionDoc>;
   attendance: Collection<AttendanceDoc>;
   counters: Collection<CounterDoc>;
+  pushSubscriptions: Collection<PushSubscriptionDoc>;
 }> {
   const db = await getDb();
   return {
@@ -118,6 +135,7 @@ export async function getCollections(): Promise<{
     sessions: db.collection<SessionDoc>('sessions'),
     attendance: db.collection<AttendanceDoc>('attendance'),
     counters: db.collection<CounterDoc>('counters'),
+    pushSubscriptions: db.collection<PushSubscriptionDoc>('push_subscriptions'),
   };
 }
 

@@ -5,13 +5,26 @@ import {
   localStore,
   type AttendanceQuery,
   type StoredAttendance,
+  type StoredPushSubscription,
   type StoredSession,
   type StoredUser,
 } from './local-store';
-import { getCollections, getDb, getNextUserId, type AttendanceDoc, type UserDoc } from './mongodb';
+import {
+  getCollections,
+  getDb,
+  getNextUserId,
+  type AttendanceDoc,
+  type UserDoc,
+} from './mongodb';
 import { escapeRegex } from './security';
 
-export type { AttendanceQuery, StoredAttendance, StoredSession, StoredUser };
+export type {
+  AttendanceQuery,
+  StoredAttendance,
+  StoredPushSubscription,
+  StoredSession,
+  StoredUser,
+};
 
 function fromMongoUser(doc: UserDoc): StoredUser {
   return {
@@ -320,4 +333,62 @@ export async function deleteAttendanceRecord(id: string): Promise<boolean> {
   const { attendance } = await getCollections();
   const res = await attendance.deleteOne({ _id: new ObjectId(id) });
   return res.deletedCount > 0;
+}
+
+export async function savePushSubscription(input: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  userId: string;
+}): Promise<StoredPushSubscription> {
+  if (isLocalStoreActive()) return localStore.upsertPushSubscription(input);
+  const { pushSubscriptions } = await getCollections();
+  const now = new Date();
+  await pushSubscriptions.updateOne(
+    { endpoint: input.endpoint },
+    {
+      $set: {
+        keys: input.keys,
+        userId: input.userId,
+        updatedAt: now,
+      },
+      $setOnInsert: {
+        endpoint: input.endpoint,
+        createdAt: now,
+      },
+    },
+    { upsert: true }
+  );
+  return {
+    endpoint: input.endpoint,
+    keys: input.keys,
+    userId: input.userId,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function removePushSubscription(
+  endpoint: string,
+  userId?: string
+): Promise<boolean> {
+  if (isLocalStoreActive()) {
+    return localStore.deletePushSubscriptionByEndpoint(endpoint, userId);
+  }
+  const { pushSubscriptions } = await getCollections();
+  const filter = userId ? { endpoint, userId } : { endpoint };
+  const res = await pushSubscriptions.deleteOne(filter);
+  return res.deletedCount > 0;
+}
+
+export async function listAllPushSubscriptions(): Promise<StoredPushSubscription[]> {
+  if (isLocalStoreActive()) return localStore.listPushSubscriptions();
+  const { pushSubscriptions } = await getCollections();
+  const docs = await pushSubscriptions.find({}).toArray();
+  return docs.map((d) => ({
+    endpoint: d.endpoint,
+    keys: d.keys,
+    userId: d.userId,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+  }));
 }

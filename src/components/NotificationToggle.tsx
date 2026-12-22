@@ -7,6 +7,17 @@ const ENABLED_KEY = 'sap_notify_enabled';
 const LAST_SENT_KEY = 'sap_notify_last_date';
 const REMINDER_MINUTES_IST = 10 * 60 + 30; // 10:30 AM IST
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
 function getIstDateAndMinutes(): { date: string; minutes: number } {
   const now = new Date();
   const date = new Intl.DateTimeFormat('en-CA', {
@@ -28,12 +39,12 @@ function getIstDateAndMinutes(): { date: string; minutes: number } {
   return { date, minutes: hh * 60 + mm };
 }
 
-async function showDailyReminderNotification(today: string): Promise<void> {
-  const title = 'SAP GLAZING — Attendance Reminder';
+async function showLocalFallbackNotification(today: string): Promise<void> {
+  const title = 'SAP GLAZING';
   const options: NotificationOptions & {
     actions?: Array<{ action: string; title: string }>;
   } = {
-    body: "It's 10:30 AM. Please check in or mark On Leave for today.",
+    body: '10:30 AM ho gaya! Please check in karo ya On Leave mark karo.',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     tag: `sap-daily-reminder-${today}`,
@@ -54,7 +65,7 @@ async function showDailyReminderNotification(today: string): Promise<void> {
       }
     }
   } catch {
-    // Fall back to standard Notification API below
+    // Fallback below
   }
 
   try {
@@ -64,7 +75,69 @@ async function showDailyReminderNotification(today: string): Promise<void> {
       tag: options.tag,
     });
   } catch {
-    // Ignore if platform blocks direct Notification constructor
+    // Ignore if blocked
+  }
+}
+
+async function subscribeToWebPush(): Promise<boolean> {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    return false;
+  }
+
+  const keyRes = await fetch('/api/notifications/public-key', { cache: 'no-store' });
+  if (!keyRes.ok) return false;
+  const keyData = await keyRes.json().catch(() => ({}));
+  if (!keyData?.configured || !keyData?.publicKey) {
+    return false;
+  }
+
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const appServerKey = urlBase64ToUint8Array(keyData.publicKey);
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: appServerKey.buffer.slice(
+        appServerKey.byteOffset,
+        appServerKey.byteOffset + appServerKey.byteLength
+      ) as ArrayBuffer,
+    });
+  }
+
+  const json = sub.toJSON();
+  if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+    return false;
+  }
+
+  const saveRes = await fetch('/api/notifications/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      endpoint: json.endpoint,
+      keys: {
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+      },
+    }),
+  });
+  return saveRes.ok;
+}
+
+async function unsubscribeFromWebPush(): Promise<void> {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    const endpoint = sub.endpoint;
+    await sub.unsubscribe();
+    await fetch('/api/notifications/subscribe', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint }),
+    });
+  } catch {
+    // Non-fatal
   }
 }
 
@@ -73,7 +146,7 @@ export function NotificationToggle() {
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const checkAndSendReminder = useCallback(async () => {
+  const checkFallbackReminder = useCallback(async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
     if (localStorage.getItem(ENABLED_KEY) !== 'true') return;
@@ -95,9 +168,9 @@ export function NotificationToggle() {
       }
 
       localStorage.setItem(LAST_SENT_KEY, date);
-      await showDailyReminderNotification(date);
+      await showLocalFallbackNotification(date);
     } catch {
-      // Retry on next interval if offline
+      // Retry on next interval
     }
   }, []);
 
@@ -107,18 +180,24 @@ export function NotificationToggle() {
 
     const saved = localStorage.getItem(ENABLED_KEY) === 'true';
     const granted = Notification.permission === 'granted';
-    setEnabled(saved && granted);
+    const active = saved && granted;
+    setEnabled(active);
+
+    if (active) {
+      // Keep push subscription synced to MongoDB for the currently signed-in user
+      void subscribeToWebPush();
+    }
   }, []);
 
   useEffect(() => {
     if (!supported || !enabled) return;
 
-    void checkAndSendReminder();
+    void checkFallbackReminder();
     const interval = setInterval(() => {
-      void checkAndSendReminder();
+      void checkFallbackReminder();
     }, 30_000);
     const onVisible = () => {
-      void checkAndSendReminder();
+      void checkFallbackReminder();
     };
     document.addEventListener('visibilitychange', onVisible);
 
@@ -126,7 +205,7 @@ export function NotificationToggle() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [supported, enabled, checkAndSendReminder]);
+  }, [supported, enabled, checkFallbackReminder]);
 
   if (!supported) return null;
 
@@ -134,8 +213,14 @@ export function NotificationToggle() {
     if (busy) return;
 
     if (enabled) {
-      localStorage.setItem(ENABLED_KEY, 'false');
-      setEnabled(false);
+      setBusy(true);
+      try {
+        await unsubscribeFromWebPush();
+        localStorage.setItem(ENABLED_KEY, 'false');
+        setEnabled(false);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -148,7 +233,8 @@ export function NotificationToggle() {
       if (permission === 'granted') {
         localStorage.setItem(ENABLED_KEY, 'true');
         setEnabled(true);
-        void checkAndSendReminder();
+        await subscribeToWebPush();
+        void checkFallbackReminder();
       } else {
         localStorage.setItem(ENABLED_KEY, 'false');
         setEnabled(false);
@@ -170,13 +256,13 @@ export function NotificationToggle() {
       }`}
       title={
         enabled
-          ? '10:30 AM reminder ON (click to turn off)'
-          : 'Enable 10:30 AM check-in / leave reminder'
+          ? '10:30 AM phone notification ON (click to turn off)'
+          : 'Turn on 10:30 AM phone notification (Check In / On Leave)'
       }
       aria-label={
         enabled
-          ? 'Disable daily 10:30 AM notification'
-          : 'Enable daily 10:30 AM notification'
+          ? 'Disable daily 10:30 AM phone notification'
+          : 'Enable daily 10:30 AM phone notification'
       }
     >
       {enabled ? (

@@ -22,6 +22,17 @@ export interface StoredSession {
   createdAt: Date;
 }
 
+export interface StoredPushSubscription {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface StoredAttendance {
   id: string;
   userId: string;
@@ -63,6 +74,12 @@ interface RawLocalDb {
   attendance: Array<
     Omit<StoredAttendance, 'createdAt' | 'updatedAt'> & { createdAt: string; updatedAt: string }
   >;
+  pushSubscriptions?: Array<
+    Omit<StoredPushSubscription, 'createdAt' | 'updatedAt'> & {
+      createdAt: string;
+      updatedAt: string;
+    }
+  >;
 }
 
 const DB_FILE = resolve(process.cwd(), 'data', 'local-db.json');
@@ -73,6 +90,7 @@ function createEmptyDb(): RawLocalDb {
     users: [],
     sessions: [],
     attendance: [],
+    pushSubscriptions: [],
   };
 }
 
@@ -88,6 +106,9 @@ function readDb(): RawLocalDb {
       users: Array.isArray(parsed.users) ? parsed.users : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       attendance: Array.isArray(parsed.attendance) ? parsed.attendance : [],
+      pushSubscriptions: Array.isArray(parsed.pushSubscriptions)
+        ? parsed.pushSubscriptions
+        : [],
     };
   } catch {
     return createEmptyDb();
@@ -384,5 +405,72 @@ export const localStore = {
     if (db.attendance.length === before) return false;
     writeDb(db);
     return true;
+  },
+
+  upsertPushSubscription(input: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    userId: string;
+  }): StoredPushSubscription {
+    const db = readDb();
+    const list = db.pushSubscriptions ?? [];
+    const now = new Date();
+    const idx = list.findIndex((s) => s.endpoint === input.endpoint);
+    if (idx >= 0) {
+      const updated = {
+        ...list[idx]!,
+        keys: input.keys,
+        userId: input.userId,
+        updatedAt: now.toISOString(),
+      };
+      list[idx] = updated;
+      db.pushSubscriptions = list;
+      writeDb(db);
+      return {
+        ...updated,
+        createdAt: new Date(updated.createdAt),
+        updatedAt: now,
+      };
+    }
+    const created = {
+      endpoint: input.endpoint,
+      keys: input.keys,
+      userId: input.userId,
+      createdAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+    list.push(created);
+    db.pushSubscriptions = list;
+    writeDb(db);
+    return {
+      ...created,
+      createdAt: now,
+      updatedAt: now,
+    };
+  },
+
+  deletePushSubscriptionByEndpoint(endpoint: string, userId?: string): boolean {
+    const db = readDb();
+    const list = db.pushSubscriptions ?? [];
+    const before = list.length;
+    db.pushSubscriptions = list.filter((s) => {
+      if (s.endpoint !== endpoint) return true;
+      if (userId && s.userId !== userId) return true;
+      return false;
+    });
+    if (db.pushSubscriptions.length === before) return false;
+    writeDb(db);
+    return true;
+  },
+
+  listPushSubscriptions(): StoredPushSubscription[] {
+    const db = readDb();
+    return (db.pushSubscriptions ?? []).map((s) => ({
+      endpoint: s.endpoint,
+      keys: s.keys,
+      userId: s.userId,
+      createdAt: new Date(s.createdAt),
+      updatedAt: new Date(s.updatedAt),
+    }));
   },
 };

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sap-glazing-pwa-v1';
+const CACHE_NAME = 'sap-glazing-pwa-v2';
 const STATIC_ASSETS = [
   '/sap-logo.png',
   '/icons/icon-192.png',
@@ -104,9 +104,10 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'SAP GLAZING — Attendance Reminder',
-    body: "It's 10:30 AM! Please check in or mark On Leave for today.",
+    title: 'SAP GLAZING',
+    body: '10:30 AM ho gaya! Please check in karo ya On Leave mark karo.',
     url: '/checkin',
+    tag: 'sap-daily-reminder',
   };
   if (event.data) {
     try {
@@ -121,13 +122,14 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: 'sap-daily-reminder',
+      tag: payload.tag || 'sap-daily-reminder',
+      vibrate: [200, 100, 200],
       requireInteraction: true,
       actions: [
         { action: 'check_in', title: 'Check In' },
         { action: 'on_leave', title: 'On Leave' },
       ],
-      data: { url: payload.url },
+      data: { url: payload.url || '/checkin' },
     })
   );
 });
