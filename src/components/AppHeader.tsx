@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { APP_VERSION } from '@/lib/constants';
 import type { SafeUser } from '@/lib/types';
@@ -13,6 +13,28 @@ export function AppHeader({ user }: { user: SafeUser }) {
   const router = useRouter();
   const pathname = usePathname();
   const [signingOut, setSigningOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const initial = (user.name?.trim()?.charAt(0) || '?').toUpperCase();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onClickOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false);
+    }
+    document.addEventListener('mousedown', onClickOutside);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   async function handleLogout() {
     setSigningOut(true);
@@ -112,27 +134,54 @@ export function AppHeader({ user }: { user: SafeUser }) {
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <NotificationToggle />
           <PwaInstallButton />
-          <div className="hidden md:flex flex-col items-end leading-tight">
-            <span className="text-sm font-medium text-app-text truncate max-w-[180px]">
-              {user.name}
-            </span>
-            {user.role === 'admin' && (
-              <span className="mt-0.5 inline-flex items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-700">
-                <ShieldCheck className="h-2.5 w-2.5" />
-                Admin
-              </span>
+
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={`Open profile menu for ${user.name}`}
+              title={user.name}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-200 bg-app-accent-soft text-sm font-semibold text-app-accent hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-app-accent/30 transition-colors"
+            >
+              {initial}
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-2 w-52 overflow-hidden rounded-lg border border-app-border bg-white shadow-md z-40"
+              >
+                <div className="flex items-center gap-2.5 border-b border-app-border px-3.5 py-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-app-accent-soft text-xs font-semibold text-app-accent">
+                    {initial}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-app-text">
+                      {user.name}
+                    </p>
+                    {user.role === 'admin' && (
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-700">
+                        <ShieldCheck className="h-2.5 w-2.5" />
+                        Admin
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleLogout}
+                  disabled={signingOut}
+                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 transition-colors"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" />
+                  {signingOut ? 'Signing out...' : 'Sign out'}
+                </button>
+              </div>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={signingOut}
-            className="btn-secondary px-3 py-1.5 text-xs sm:text-sm"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">{signingOut ? 'Signing out...' : 'Sign out'}</span>
-          </button>
         </div>
       </div>
 
