@@ -532,27 +532,28 @@ export function buildAttendanceHtmlReport(
   .dept { color: #6B7280; font-size: 10.5px; font-weight: 400; margin-top: 1px; }
   .empty { text-align: center; color: #6B7280; padding: 24px; }
   .mx-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
-  .mx-name-th { width: 108px; min-width: 96px; max-width: 120px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; text-align: left; padding: 6px 8px; }
-  .mx-name { width: 108px; min-width: 96px; max-width: 120px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mx-day { text-align: center; padding: 4px 2px; min-width: 24px; font-size: 9.5px; }
-  .mx-cell { text-align: center; padding: 5px 2px; font-size: 9.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .mx-total-th { text-align: right; width: 68px; min-width: 64px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 6px 8px; white-space: nowrap; font-size: 10px; }
-  .mx-total { text-align: right; width: 68px; min-width: 64px; border-left: 1px solid #E5E7EB; padding: 6px 8px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 10px; }
+  .mx-name-th { width: 1%; min-width: 78px; max-width: 105px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; text-align: left; padding: 5px 6px; white-space: nowrap; }
+  .mx-name { width: 1%; min-width: 78px; max-width: 105px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 5px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mx-day { text-align: center; padding: 4px 1px; min-width: 22px; font-size: 9.5px; }
+  .mx-cell { text-align: center; padding: 5px 1px; font-size: 9.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mx-total-th { text-align: right; width: 1%; min-width: 52px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 5px 6px; white-space: nowrap; font-size: 9.5px; }
+  .mx-total { text-align: right; width: 1%; min-width: 52px; border-left: 1px solid #E5E7EB; padding: 5px 6px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 9.5px; }
   .yes-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
   .no-pill { color: #9CA3AF; font-size: 11.5px; }
   .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 10px; }
-  @page { size: A4 landscape; margin: 8mm; }
+  @page { size: A4 landscape; margin: 6mm; }
   @media print {
-    body { background: #FFFFFF; padding: 0; font-size: 10px; }
-    h1 { font-size: 15px; }
-    .top { margin-bottom: 10px; }
+    body { background: #FFFFFF; padding: 0; font-size: 9.5px; }
+    h1 { font-size: 14px; }
+    .top { margin-bottom: 8px; }
     .print-btn { display: none; }
-    .mx-table { font-size: 8.5px; table-layout: fixed; }
-    .mx-name, .mx-name-th { position: static; width: 84px; min-width: 84px; max-width: 84px; padding: 4px 5px; font-size: 8.5px; }
-    .mx-day { min-width: 0; padding: 3px 1px; font-size: 7.5px; }
-    .mx-cell { padding: 4px 1px; font-size: 7.5px; }
-    .mx-total, .mx-total-th { width: 54px; min-width: 54px; padding: 4px 5px; font-size: 8px; }
-    .dept { font-size: 7.5px; }
+    .mx-table { font-size: 8px; table-layout: fixed; }
+    .mx-name, .mx-name-th { position: static; width: 72px; min-width: 72px; max-width: 72px; padding: 3px 4px; font-size: 8px; }
+    .mx-day { min-width: 0; padding: 3px 0.5px; font-size: 7.5px; }
+    .mx-cell { padding: 3.5px 0.5px; font-size: 7.5px; }
+    .mx-total, .mx-total-th { width: 46px; min-width: 46px; max-width: 46px; padding: 3px 4px; font-size: 7.5px; }
+    .mx-total-th { white-space: normal; line-height: 1.15; }
+    .dept { font-size: 7px; }
   }
 </style>
 </head>
