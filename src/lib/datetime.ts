@@ -267,6 +267,12 @@ export function formatCoords(
   return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
 }
 
+export function isSundayDate(dateStr: string): boolean {
+  if (!isValidCalendarDate(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, d ?? 1)).getUTCDay() === 0;
+}
+
 export function calculateDistanceMeters(
   lat1: number,
   lng1: number,

@@ -24,6 +24,7 @@ import {
   formatTime12h,
   getGoogleMapsUrl,
   getWeekRangeForDate,
+  isSundayDate,
   isWithinOfficeRadius,
   timeToMinutes,
 } from '@/lib/datetime';
@@ -225,6 +226,7 @@ export function UserDashboard({
         : month === todayMonthStr;
 
     if (!currentViewIncludesToday) return;
+    if (isSundayDate(today)) return;
     if (autoCheckInDateRef.current === today) return;
     autoCheckInDateRef.current = today;
 
@@ -357,7 +359,7 @@ export function UserDashboard({
     [records, today]
   );
 
-  const showTodayDraftRow = viewingIncludesToday && !hasTodayRecord;
+  const showTodayDraftRow = viewingIncludesToday && !hasTodayRecord && !isSundayDate(today);
   const draftHours = useMemo(
     () => calculateTotalHours(draftCheckIn || null, draftCheckOut || null),
     [draftCheckIn, draftCheckOut]

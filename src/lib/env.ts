@@ -66,7 +66,7 @@ export function getSessionTtlDays(): number {
   if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 30) {
     return Math.floor(parsed);
   }
-  return 7;
+  return 30;
 }
 
 export function getVapidConfig(): {

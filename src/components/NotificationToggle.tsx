@@ -152,6 +152,10 @@ export function NotificationToggle() {
     if (localStorage.getItem(ENABLED_KEY) !== 'true') return;
 
     const { date, minutes } = getIstDateAndMinutes();
+    const [yy, mm, dd] = date.split('-').map(Number);
+    const isSunday =
+      new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
+    if (isSunday) return;
     if (minutes < REMINDER_MINUTES_IST) return;
     if (localStorage.getItem(LAST_SENT_KEY) === date) return;
 

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { sendNotification, setVapidDetails } from 'web-push';
-import { getNowDateParts } from '@/lib/datetime';
+import { getNowDateParts, isSundayDate } from '@/lib/datetime';
 import { getCronSecret, getVapidConfig } from '@/lib/env';
 import {
   listAllPushSubscriptions,
@@ -41,6 +41,17 @@ async function runReminder(req: NextRequest) {
 
   try {
     const { date: today } = getNowDateParts();
+    if (isSundayDate(today)) {
+      return NextResponse.json({
+        ok: true,
+        date: today,
+        skippedHoliday: 'Sunday',
+        sent: 0,
+        skipped: 0,
+        removed: 0,
+        failed: 0,
+      });
+    }
     const [users, markedRows, subscriptions] = await Promise.all([
       listAllUsers(),
       listAttendanceByDateSummary(today),

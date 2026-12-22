@@ -17,6 +17,7 @@ import {
   getCurrentMonthString,
   getMonthDatePrefix,
   getNowDateParts,
+  isSundayDate,
   isValidCalendarDate,
   isValidMonthString,
   isWithinOfficeRadius,
@@ -256,8 +257,25 @@ export async function POST(req: NextRequest) {
       longitude: inputLng,
     } = parsed.data;
     const { date: today, time: nowTime } = getNowDateParts();
+    const isSunday = isSundayDate(today);
     const existing = await findAttendanceByUserDate(auth.user.userId, today);
     const now = new Date();
+
+    if (isSunday) {
+      if (action === 'auto_check_in') {
+        return NextResponse.json(
+          { autoCheckedIn: false, reason: 'sunday_holiday' },
+          { status: 200 }
+        );
+      }
+      return NextResponse.json(
+        {
+          error:
+            'Today is Sunday (Weekly Holiday). Check-in, check-out, and leave are not required.',
+        },
+        { status: 400 }
+      );
+    }
 
     if (action === 'auto_check_in') {
       if (typeof inputLat !== 'number' || typeof inputLng !== 'number') {

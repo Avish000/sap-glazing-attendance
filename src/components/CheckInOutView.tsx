@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CalendarX2, LogIn, LogOut } from 'lucide-react';
+import { AlertCircle, CalendarX2, LogIn, LogOut, Sun } from 'lucide-react';
 import {
   formatDisplayDate,
   formatTime12h,
+  isSundayDate,
   isWithinOfficeRadius,
 } from '@/lib/datetime';
 import type { AttendanceRecordDTO } from '@/lib/types';
@@ -87,6 +88,7 @@ export function CheckInOutView({
     autoAttemptedDateRef.current = today;
 
     if (recordRef.current) return;
+    if (isSundayDate(today)) return;
 
     // Detect when opened from the 10:30 AM notification's "On Leave" action
     if (new URLSearchParams(window.location.search).get('action') === 'on_leave') {
@@ -96,6 +98,7 @@ export function CheckInOutView({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         if (recordRef.current) return;
+        if (isSundayDate(today)) return;
         const latitude = Math.round(pos.coords.latitude * 1e6) / 1e6;
         const longitude = Math.round(pos.coords.longitude * 1e6) / 1e6;
         const { inside } = isWithinOfficeRadius(latitude, longitude);
@@ -269,6 +272,7 @@ export function CheckInOutView({
     }
   }
 
+  const isTodaySunday = isSundayDate(today);
   const isOnLeave = Boolean(record && record.status === 'On Leave' && !record.checkIn);
   const isCheckedOut = Boolean(record?.checkIn && record?.checkOut);
   const isCheckedInOnly = Boolean(record?.checkIn && !record?.checkOut);
@@ -351,8 +355,29 @@ export function CheckInOutView({
           </div>
         )}
 
+        {/* State: Sunday Weekly Holiday */}
+        {isTodaySunday && !isCheckedOut && !isCheckedInOnly && !isOnLeave && (
+          <div className="space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-app-accent">
+              <Sun className="h-7 w-7" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-app-muted">Date</p>
+              <p className="mt-1 text-lg font-semibold text-app-text">
+                {formatDisplayDate(today)}
+              </p>
+            </div>
+            <div className="border-t border-app-border pt-4">
+              <p className="text-base font-semibold text-app-accent">Weekly Holiday</p>
+              <p className="mt-1 text-xs text-app-muted">
+                Sunday off — no check-in or leave needed.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* State 1: Not Checked In Yet — Date + Check-In + On Leave */}
-        {!isOnLeave && !isCheckedOut && !isCheckedInOnly && (
+        {!isTodaySunday && !isOnLeave && !isCheckedOut && !isCheckedInOnly && (
           <div className="space-y-5">
             <div>
               <p className="text-xs font-medium text-app-muted">Date</p>
