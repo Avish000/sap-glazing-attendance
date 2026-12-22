@@ -547,6 +547,15 @@ export function AdminDashboard({
     const params = new URLSearchParams();
     params.set('format', format);
     params.set('view', exportScope);
+    const section =
+      activeTab === 'matrix'
+        ? 'summary'
+        : activeTab === 'weekly'
+          ? 'hours'
+          : activeTab === 'history'
+            ? 'history'
+            : 'attendance';
+    params.set('section', section);
     if (exportScope !== 'all') {
       if (startMonth || endMonth) {
         params.set('startMonth', startMonth || endMonth);

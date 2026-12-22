@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   buildAttendanceCsv,
   buildAttendanceHtmlReport,
+  buildHoursMatrixCsv,
+  buildModifiedHistoryMatrixCsv,
+  buildSimpleAdminAttendanceCsv,
   buildWeeklySummaryCsv,
   buildWeeklySummaryData,
   toAttendanceDTO,
+  type ExportSection,
 } from '@/lib/attendance';
 import { requireApiAuth } from '@/lib/auth';
 import {
@@ -52,6 +56,20 @@ export async function GET(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const rawSection = sp.get('section')?.trim().toLowerCase() || 'attendance';
+  if (
+    rawSection !== 'attendance' &&
+    rawSection !== 'summary' &&
+    rawSection !== 'hours' &&
+    rawSection !== 'history'
+  ) {
+    return NextResponse.json(
+      { error: 'Section must be attendance, summary, hours, or history.' },
+      { status: 400 }
+    );
+  }
+  const section: ExportSection = rawSection;
 
   const isAdmin = auth.user.role === 'admin';
 
@@ -149,14 +167,16 @@ export async function GET(req: NextRequest) {
     const timezone = getAppTimezone();
 
     const scopeLabel = isAdmin ? 'admin' : auth.user.userId.toLowerCase();
-    const filenameBase = `sap-attendance-${scopeLabel}-${view}-${dateLabel}`.replace(
-      /[^a-z0-9_-]/gi,
-      ''
-    );
+    const filenameBase = (
+      isAdmin
+        ? `sap-glazing-${section}-${view}-${dateLabel}`
+        : `sap-glazing-${scopeLabel}-${view}-${dateLabel}`
+    ).replace(/[^a-z0-9_-]/gi, '');
 
     if (format === 'html') {
       const html = buildAttendanceHtmlReport(records, {
         view,
+        section,
         period: dateLabel,
         scopeLabel: isAdmin
           ? 'All Users (Admin Report)'
@@ -210,8 +230,13 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const csv =
-      view === 'weekly'
+    const csv = isAdmin
+      ? section === 'history'
+        ? buildModifiedHistoryMatrixCsv(records, view, dateLabel, timezone)
+        : section === 'summary' || section === 'hours'
+          ? buildHoursMatrixCsv(records, view, dateLabel)
+          : buildSimpleAdminAttendanceCsv(records)
+      : view === 'weekly'
         ? buildWeeklySummaryCsv(records)
         : buildAttendanceCsv(records);
 

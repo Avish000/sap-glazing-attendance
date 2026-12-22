@@ -258,10 +258,176 @@ function statusPillHtml(status: string): string {
   return `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;${css}">${escapeHtml(status)}</span>`;
 }
 
+export type ExportSection = 'attendance' | 'summary' | 'hours' | 'history';
+
+function resolveReportDates(
+  records: AttendanceRecordDTO[],
+  view: 'weekly' | 'monthly' | 'all',
+  period: string
+): string[] {
+  if (view === 'monthly' && /^\d{4}-\d{2}$/.test(period)) {
+    const [yStr, mStr] = period.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const dates: string[] = [];
+    for (let d = 1; d <= lastDay; d += 1) {
+      dates.push(`${period}-${String(d).padStart(2, '0')}`);
+    }
+    return dates;
+  }
+  return Array.from(new Set(records.map((r) => r.date))).sort();
+}
+
+function getModifiedDateKeysForRecord(
+  r: AttendanceRecordDTO,
+  timezone: string
+): Set<string> {
+  const keys = new Set<string>();
+  for (const h of r.history || []) {
+    if (h.action !== 'modified') continue;
+    const hasRealChange = (h.changes || []).some((c) => c.field !== 'notes');
+    if (!hasRealChange) continue;
+    try {
+      const dateKey = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone || 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(h.at));
+      keys.add(dateKey);
+    } catch {
+      // Ignore malformed timestamp
+    }
+  }
+  return keys;
+}
+
+export function buildSimpleAdminAttendanceCsv(records: AttendanceRecordDTO[]): string {
+  const chronological = [...records].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  const lines = [['User', 'Date', 'Check In', 'Check Out'].map(sanitizeCsvCell).join(',')];
+  for (const r of chronological) {
+    lines.push(
+      [
+        r.name,
+        formatDisplayDate(r.date),
+        r.checkIn ? formatTime12h(r.checkIn) : '',
+        r.checkOut ? formatTime12h(r.checkOut) : '',
+      ]
+        .map(sanitizeCsvCell)
+        .join(',')
+    );
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function buildHoursMatrixCsv(
+  records: AttendanceRecordDTO[],
+  view: 'weekly' | 'monthly' | 'all',
+  period: string
+): string {
+  const dates = resolveReportDates(records, view, period);
+  const userMap = new Map<
+    string,
+    { userId: string; name: string; byDate: Map<string, number>; totalHours: number }
+  >();
+  for (const r of records) {
+    let entry = userMap.get(r.userId);
+    if (!entry) {
+      entry = { userId: r.userId, name: r.name, byDate: new Map(), totalHours: 0 };
+      userMap.set(r.userId, entry);
+    }
+    if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
+      entry.byDate.set(r.date, r.totalHours);
+      entry.totalHours += r.totalHours;
+    }
+  }
+  const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const headers = ['Name', ...dates, 'Total Hours'];
+  const lines = [headers.map(sanitizeCsvCell).join(',')];
+
+  const dayTotals = new Array<number>(dates.length).fill(0);
+  let grandTotal = 0;
+
+  for (const u of usersSorted) {
+    grandTotal += u.totalHours;
+    const rowVals = dates.map((d, idx) => {
+      const h = u.byDate.get(d);
+      if (typeof h === 'number') {
+        dayTotals[idx] = (dayTotals[idx] ?? 0) + h;
+        return h.toFixed(2);
+      }
+      return '';
+    });
+    lines.push([u.name, ...rowVals, u.totalHours.toFixed(2)].map(sanitizeCsvCell).join(','));
+  }
+
+  if (usersSorted.length > 0) {
+    lines.push(
+      ['Total Working Hours', ...dayTotals.map((v) => (v > 0 ? v.toFixed(2) : '')), grandTotal.toFixed(2)]
+        .map(sanitizeCsvCell)
+        .join(',')
+    );
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function buildModifiedHistoryMatrixCsv(
+  records: AttendanceRecordDTO[],
+  view: 'weekly' | 'monthly' | 'all',
+  period: string,
+  timezone: string
+): string {
+  const userMap = new Map<string, { userId: string; name: string }>();
+  const editedSet = new Set<string>();
+  const editDates: string[] = [];
+
+  for (const r of records) {
+    if (!userMap.has(r.userId)) {
+      userMap.set(r.userId, { userId: r.userId, name: r.name });
+    }
+    const modDates = getModifiedDateKeysForRecord(r, timezone);
+    for (const d of modDates) {
+      editedSet.add(`${d}|${r.userId}`);
+      editDates.push(d);
+    }
+  }
+
+  const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const dates = Array.from(
+    new Set([...resolveReportDates(records, view, period), ...editDates])
+  ).sort();
+
+  const lines = [['Date', ...usersSorted.map((u) => u.name)].map(sanitizeCsvCell).join(',')];
+  const editCounts = new Array<number>(usersSorted.length).fill(0);
+
+  for (const d of dates) {
+    const cells = usersSorted.map((u, idx) => {
+      const yes = editedSet.has(`${d}|${u.userId}`);
+      if (yes) editCounts[idx] = (editCounts[idx] ?? 0) + 1;
+      return yes ? 'Yes' : 'No';
+    });
+    lines.push([formatDisplayDate(d), ...cells].map(sanitizeCsvCell).join(','));
+  }
+
+  if (usersSorted.length > 0) {
+    lines.push(['Total Edited Days', ...editCounts].map(sanitizeCsvCell).join(','));
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
 export function buildAttendanceHtmlReport(
   records: AttendanceRecordDTO[],
   options: {
     view: 'weekly' | 'monthly' | 'all';
+    section?: ExportSection;
     period: string;
     scopeLabel: string;
     timezone: string;
@@ -269,8 +435,16 @@ export function buildAttendanceHtmlReport(
   }
 ): string {
   const generatedAt = formatTimestamp12h(new Date().toISOString(), options.timezone);
-  const titleText =
-    options.view === 'weekly'
+  const activeSection: ExportSection = options.section ?? 'attendance';
+  const titleText = options.showUserColumn
+    ? activeSection === 'history'
+      ? `SAP GLAZING — Modified History (${options.period})`
+      : activeSection === 'summary'
+        ? `SAP GLAZING — Monthly Summary (${options.period})`
+        : activeSection === 'hours'
+          ? `SAP GLAZING — Weekly & Monthly Hours (${options.period})`
+          : `SAP GLAZING — Attendance Report (${options.period})`
+    : options.view === 'weekly'
       ? `SAP GLAZING — Weekly Hours Report (${options.period})`
       : options.view === 'all'
         ? 'SAP GLAZING — All Report'
@@ -342,96 +516,9 @@ export function buildAttendanceHtmlReport(
     return a.name.localeCompare(b.name);
   });
 
-  // Admin downloads (weekly / monthly / all): single clean Date x Name hours table + per-person Total row
+  // Admin downloads: 4 dedicated minimal report formats matching the 4 /admin tabs
   if (options.showUserColumn) {
-    const userMap = new Map<string, { userId: string; name: string; totalHours: number }>();
-    const cellMap = new Map<string, AttendanceRecordDTO>();
-
-    for (const r of chronologicalRecords) {
-      let u = userMap.get(r.userId);
-      if (!u) {
-        u = { userId: r.userId, name: r.name, totalHours: 0 };
-        userMap.set(r.userId, u);
-      }
-      if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
-        u.totalHours += r.totalHours;
-      }
-      cellMap.set(`${r.date}|${r.userId}`, r);
-    }
-
-    const usersSorted = Array.from(userMap.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-
-    let dates: string[] = [];
-    if (options.view === 'monthly' && /^\d{4}-\d{2}$/.test(options.period)) {
-      const [yStr, mStr] = options.period.split('-');
-      const year = Number(yStr);
-      const month = Number(mStr);
-      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-      for (let d = 1; d <= lastDay; d += 1) {
-        dates.push(`${options.period}-${String(d).padStart(2, '0')}`);
-      }
-    } else {
-      dates = Array.from(new Set(chronologicalRecords.map((r) => r.date))).sort();
-    }
-
-    const nameHeaders = usersSorted
-      .map((u) => `<th class="num">${escapeHtml(u.name)}</th>`)
-      .join('');
-
-    const adminRows =
-      dates.length === 0 || usersSorted.length === 0
-        ? `<tr><td colspan="${usersSorted.length + 1}" class="empty">No attendance records found.</td></tr>`
-        : dates
-            .map((dateStr) => {
-              const [yy, mm, dd] = dateStr.split('-').map(Number);
-              const isSun =
-                new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
-              const rowBg = isSun ? 'background:#F8FAFC;' : '';
-              const dateStyle = isSun
-                ? 'background:#EFF6FF;color:#2563EB;font-weight:600;'
-                : 'font-weight:600;color:#1F2937;';
-
-              const cells = usersSorted
-                .map((u) => {
-                  const rec = cellMap.get(`${dateStr}|${u.userId}`);
-                  if (!rec) {
-                    return `<td class="num muted" style="${rowBg}">—</td>`;
-                  }
-                  if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
-                    return `<td class="num mono" style="${rowBg}color:#1F2937;">${rec.totalHours.toFixed(2)}h</td>`;
-                  }
-                  return `<td class="num muted" style="${rowBg}">—</td>`;
-                })
-                .join('');
-
-              return `
-          <tr>
-            <td class="nowrap" style="${dateStyle}border-right:1px solid #E5E7EB;">${escapeHtml(formatDisplayDate(dateStr))}</td>
-            ${cells}
-          </tr>`;
-            })
-            .join('');
-
-    const totalCells = usersSorted
-      .map(
-        (u) =>
-          `<td class="num mono" style="color:#1D4ED8;font-weight:700;">${u.totalHours.toFixed(2)}h</td>`
-      )
-      .join('');
-
-    const adminFooter =
-      usersSorted.length > 0
-        ? `<tfoot>
-            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
-              <td class="nowrap" style="color:#1E3A8A;font-weight:700;border-right:1px solid #BFDBFE;">Total Hours</td>
-              ${totalCells}
-            </tr>
-          </tfoot>`
-        : '';
-
-    return `<!DOCTYPE html>
+    const wrapPage = (tableHtml: string, maxWidth = '1280px') => `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -440,7 +527,7 @@ export function buildAttendanceHtmlReport(
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px; background: #F7F8FA; color: #1F2937; font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-  .wrap { max-width: 1280px; margin: 0 auto; }
+  .wrap { max-width: ${maxWidth}; margin: 0 auto; }
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
   h1 { margin: 0; font-size: 20px; font-weight: 600; color: #1F2937; }
   .sub { margin: 4px 0 0; font-size: 12px; color: #6B7280; }
@@ -449,20 +536,32 @@ export function buildAttendanceHtmlReport(
   .card { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th { text-align: left; background: #F9FAFB; color: #1F2937; font-size: 12px; font-weight: 600; padding: 10px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; white-space: nowrap; }
-  td { padding: 9px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; }
+  th { text-align: left; background: #F9FAFB; color: #1F2937; font-size: 11.5px; font-weight: 600; padding: 9px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; white-space: nowrap; }
+  td { padding: 8px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; }
   th:last-child, td:last-child { border-right: none; }
   tr:last-child td { border-bottom: none; }
   .num { text-align: right; white-space: nowrap; }
+  .ctr { text-align: center; white-space: nowrap; }
   .nowrap { white-space: nowrap; }
   .mono { font-variant-numeric: tabular-nums; }
   .muted { color: #9CA3AF; }
+  .dept { color: #6B7280; font-size: 10.5px; font-weight: 400; margin-top: 1px; }
   .empty { text-align: center; color: #6B7280; padding: 24px; }
+  .mx-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .mx-name-th { min-width: 140px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; text-align: left; padding: 7px 10px; }
+  .mx-name { min-width: 140px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 7px 10px; white-space: nowrap; }
+  .mx-day { text-align: center; padding: 5px 3px; min-width: 30px; font-size: 10.5px; }
+  .mx-cell { text-align: center; padding: 6px 3px; font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mx-total-th { text-align: right; min-width: 90px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 7px 10px; white-space: nowrap; }
+  .mx-total { text-align: right; min-width: 90px; border-left: 1px solid #E5E7EB; padding: 7px 10px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .yes-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+  .no-pill { color: #9CA3AF; font-size: 11.5px; }
   .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 10px; }
   @page { size: landscape; margin: 10mm; }
   @media print {
     body { background: #FFFFFF; padding: 0; }
     .print-btn { display: none; }
+    .mx-name, .mx-name-th { position: static; }
   }
 </style>
 </head>
@@ -477,24 +576,251 @@ export function buildAttendanceHtmlReport(
     </div>
     <section class="card">
       <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th style="border-right:1px solid #E5E7EB;">Date</th>
-              ${nameHeaders}
-            </tr>
-          </thead>
-          <tbody>
-            ${adminRows}
-          </tbody>
-          ${adminFooter}
-        </table>
+        ${tableHtml}
       </div>
     </section>
     <div class="footer">SAP GLAZING · Attendance Report</div>
   </div>
 </body>
 </html>`;
+
+    // 1. Attendance Report download: ONLY User | Date | Check In | Check Out
+    if (activeSection === 'attendance') {
+      const rows =
+        chronologicalRecords.length === 0
+          ? '<tr><td colspan="4" class="empty">No attendance records found.</td></tr>'
+          : chronologicalRecords
+              .map(
+                (r) => `
+          <tr>
+            <td><strong>${escapeHtml(r.name)}</strong><div class="dept">${escapeHtml(r.roleDepartment)}</div></td>
+            <td class="nowrap"><strong>${escapeHtml(formatDisplayDate(r.date))}</strong></td>
+            <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkIn))}</td>
+            <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkOut))}</td>
+          </tr>`
+              )
+              .join('');
+
+      return wrapPage(
+        `<table>
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Date</th>
+              <th>Check In</th>
+              <th>Check Out</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`,
+        '960px'
+      );
+    }
+
+    // 2. Modified History download: Date (left) x Names (top) with Yes / No in each cell
+    if (activeSection === 'history') {
+      const userMap = new Map<string, { userId: string; name: string }>();
+      const editedSet = new Set<string>();
+      const editDates: string[] = [];
+
+      for (const r of chronologicalRecords) {
+        if (!userMap.has(r.userId)) {
+          userMap.set(r.userId, { userId: r.userId, name: r.name });
+        }
+        const modDates = getModifiedDateKeysForRecord(r, options.timezone);
+        for (const d of modDates) {
+          editedSet.add(`${d}|${r.userId}`);
+          editDates.push(d);
+        }
+      }
+
+      const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+      const dates = Array.from(
+        new Set([...resolveReportDates(chronologicalRecords, options.view, options.period), ...editDates])
+      ).sort();
+
+      const headers = usersSorted
+        .map((u) => `<th class="ctr">${escapeHtml(u.name)}</th>`)
+        .join('');
+
+      const editCounts = new Array<number>(usersSorted.length).fill(0);
+      const rows =
+        dates.length === 0 || usersSorted.length === 0
+          ? `<tr><td colspan="${usersSorted.length + 1}" class="empty">No records found.</td></tr>`
+          : dates
+              .map((dateStr) => {
+                const [yy, mm, dd] = dateStr.split('-').map(Number);
+                const isSun =
+                  new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
+                const rowBg = isSun ? 'background:#F8FAFC;' : '';
+                const dateStyle = isSun
+                  ? 'background:#EFF6FF;color:#2563EB;font-weight:600;'
+                  : 'font-weight:600;color:#1F2937;';
+
+                const cells = usersSorted
+                  .map((u, idx) => {
+                    const yes = editedSet.has(`${dateStr}|${u.userId}`);
+                    if (yes) editCounts[idx] = (editCounts[idx] ?? 0) + 1;
+                    return `<td class="ctr" style="${rowBg}">${yes ? '<span class="yes-pill">Yes</span>' : '<span class="no-pill">No</span>'}</td>`;
+                  })
+                  .join('');
+
+                return `
+          <tr>
+            <td class="nowrap" style="${dateStyle}border-right:1px solid #E5E7EB;">${escapeHtml(formatDisplayDate(dateStr))}</td>
+            ${cells}
+          </tr>`;
+              })
+              .join('');
+
+      const footer =
+        usersSorted.length > 0
+          ? `<tfoot>
+              <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
+                <td class="nowrap" style="color:#1E3A8A;font-weight:700;border-right:1px solid #BFDBFE;">Total Edited Days</td>
+                ${editCounts.map((c) => `<td class="ctr mono" style="color:#1D4ED8;font-weight:700;">${c}</td>`).join('')}
+              </tr>
+            </tfoot>`
+          : '';
+
+      return wrapPage(
+        `<table>
+          <thead>
+            <tr>
+              <th style="border-right:1px solid #E5E7EB;">Date</th>
+              ${headers}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+          ${footer}
+        </table>`
+      );
+    }
+
+    // 3 & 4. Summary & Weekly/Monthly Hours download: Name (left, up-to-down) x Dates (top) with hours + Total Hours
+    const dates = resolveReportDates(chronologicalRecords, options.view, options.period);
+    const isSingleMonth = options.view === 'monthly' && /^\d{4}-\d{2}$/.test(options.period);
+    const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+    const userMap = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        roleDepartment: string;
+        byDate: Map<string, AttendanceRecordDTO>;
+        totalHours: number;
+      }
+    >();
+    for (const r of chronologicalRecords) {
+      let entry = userMap.get(r.userId);
+      if (!entry) {
+        entry = {
+          userId: r.userId,
+          name: r.name,
+          roleDepartment: r.roleDepartment,
+          byDate: new Map(),
+          totalHours: 0,
+        };
+        userMap.set(r.userId, entry);
+      }
+      entry.byDate.set(r.date, r);
+      if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
+        entry.totalHours += r.totalHours;
+      }
+    }
+
+    const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    const dayTotals = new Map<string, number>();
+    let totalAllHours = 0;
+    for (const d of dates) dayTotals.set(d, 0);
+    for (const u of usersSorted) {
+      totalAllHours += u.totalHours;
+      for (const d of dates) {
+        const rec = u.byDate.get(d);
+        if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+          dayTotals.set(d, (dayTotals.get(d) ?? 0) + rec.totalHours);
+        }
+      }
+    }
+
+    const dateHeaders = dates
+      .map((dateStr) => {
+        const [yy, mm, dd] = dateStr.split('-').map(Number);
+        const dow = new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay();
+        const isSun = dow === 0;
+        const label = isSingleMonth
+          ? String(dd).padStart(2, '0')
+          : `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`;
+        const sunStyle = isSun ? 'background:#EFF6FF;color:#2563EB;' : '';
+        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
+      })
+      .join('');
+
+    const rows =
+      usersSorted.length === 0
+        ? `<tr><td colspan="${dates.length + 2}" class="empty">No attendance records found.</td></tr>`
+        : usersSorted
+            .map((u) => {
+              const cells = dates
+                .map((dateStr) => {
+                  const [yy, mm, dd] = dateStr.split('-').map(Number);
+                  const isSun =
+                    new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
+                  const bg = isSun ? 'background:#F8FAFC;' : '';
+                  const rec = u.byDate.get(dateStr);
+                  if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+                    return `<td class="mx-cell" style="${bg}color:#1F2937;font-weight:500;">${rec.totalHours.toFixed(2)}</td>`;
+                  }
+                  return `<td class="mx-cell" style="${bg}color:#CBD5E1;">—</td>`;
+                })
+                .join('');
+              return `
+          <tr>
+            <td class="mx-name"><strong>${escapeHtml(u.name)}</strong><div class="dept">${escapeHtml(u.roleDepartment)}</div></td>
+            ${cells}
+            <td class="mx-total">${u.totalHours.toFixed(2)}h</td>
+          </tr>`;
+            })
+            .join('');
+
+    const footerCells = dates
+      .map((dateStr) => {
+        const val = dayTotals.get(dateStr) ?? 0;
+        return `<td class="mx-cell" style="font-weight:600;color:${val > 0 ? '#1F2937' : '#CBD5E1'};">${val > 0 ? val.toFixed(2) : '—'}</td>`;
+      })
+      .join('');
+
+    const footer =
+      usersSorted.length > 0
+        ? `<tfoot>
+            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
+              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:700;">Total Working Hours</td>
+              ${footerCells}
+              <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${totalAllHours.toFixed(2)}h</td>
+            </tr>
+          </tfoot>`
+        : '';
+
+    return wrapPage(
+      `<table class="mx-table">
+        <thead>
+          <tr>
+            <th class="mx-name-th">Name</th>
+            ${dateHeaders}
+            <th class="mx-total-th">Total Hours</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+        ${footer}
+      </table>`,
+      '1400px'
+    );
   }
 
   const buildLocCell = (r: AttendanceRecordDTO): string => {
