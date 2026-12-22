@@ -417,6 +417,158 @@ export function buildAttendanceHtmlReport(
       .join('');
   }
 
+  // Monthly matrix view: Name (left) | Dates of month (middle) | Working Hours (right) + bottom summation
+  const monthlyMatrixHtml = (() => {
+    if (options.view !== 'monthly') return '';
+
+    let dates: string[] = [];
+    if (/^\d{4}-\d{2}$/.test(options.period)) {
+      const [yStr, mStr] = options.period.split('-');
+      const year = Number(yStr);
+      const month = Number(mStr);
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      for (let d = 1; d <= lastDay; d += 1) {
+        dates.push(`${options.period}-${String(d).padStart(2, '0')}`);
+      }
+    } else {
+      dates = Array.from(new Set(chronologicalRecords.map((r) => r.date))).sort();
+    }
+
+    const userMap = new Map<
+      string,
+      {
+        userId: string;
+        name: string;
+        roleDepartment: string;
+        byDate: Map<string, AttendanceRecordDTO>;
+        totalHours: number;
+      }
+    >();
+    for (const r of chronologicalRecords) {
+      let entry = userMap.get(r.userId);
+      if (!entry) {
+        entry = {
+          userId: r.userId,
+          name: r.name,
+          roleDepartment: r.roleDepartment,
+          byDate: new Map(),
+          totalHours: 0,
+        };
+        userMap.set(r.userId, entry);
+      }
+      entry.byDate.set(r.date, r);
+      if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
+        entry.totalHours += r.totalHours;
+      }
+    }
+
+    const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    const dayTotals = new Map<string, number>();
+    for (const d of dates) dayTotals.set(d, 0);
+    for (const u of usersSorted) {
+      for (const d of dates) {
+        const rec = u.byDate.get(d);
+        if (rec && typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+          dayTotals.set(d, (dayTotals.get(d) ?? 0) + rec.totalHours);
+        }
+      }
+    }
+
+    const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const isSingleMonth = /^\d{4}-\d{2}$/.test(options.period);
+
+    const dateHeaders = dates
+      .map((dateStr) => {
+        const [yy, mm, dd] = dateStr.split('-').map(Number);
+        const dow = new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay();
+        const isSun = dow === 0;
+        const label = isSingleMonth
+          ? String(dd).padStart(2, '0')
+          : `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`;
+        const sunStyle = isSun ? 'background:#EFF6FF;color:#2563EB;' : '';
+        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
+      })
+      .join('');
+
+    const bodyRows = usersSorted
+      .map((u) => {
+        const cells = dates
+          .map((dateStr) => {
+            const [yy, mm, dd] = dateStr.split('-').map(Number);
+            const isSun =
+              new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
+            const rec = u.byDate.get(dateStr);
+            const bg = isSun ? 'background:#F8FAFC;' : '';
+            if (!rec) {
+              return `<td class="mx-cell" style="${bg}color:#CBD5E1;">—</td>`;
+            }
+            if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+              return `<td class="mx-cell" style="${bg}color:#1F2937;font-weight:500;">${rec.totalHours.toFixed(1)}</td>`;
+            }
+            if (rec.status === 'On Leave') {
+              return `<td class="mx-cell" style="background:#FEF2F2;color:#B91C1C;font-weight:600;">L</td>`;
+            }
+            const tag =
+              rec.status === 'WFH' ? 'W' : rec.status === 'Half-Day' ? 'H' : 'P';
+            const tagColor =
+              rec.status === 'WFH'
+                ? '#1D4ED8'
+                : rec.status === 'Half-Day'
+                  ? '#4338CA'
+                  : '#047857';
+            return `<td class="mx-cell" style="${bg}color:${tagColor};font-weight:600;" title="${escapeHtml(rec.status)}">${tag}</td>`;
+          })
+          .join('');
+        return `
+          <tr>
+            <td class="mx-name"><strong>${escapeHtml(u.name)}</strong><div class="muted">${escapeHtml(u.roleDepartment)}</div></td>
+            ${cells}
+            <td class="mx-total">${u.totalHours.toFixed(2)}h</td>
+          </tr>`;
+      })
+      .join('');
+
+    const footerCells = dates
+      .map((dateStr) => {
+        const val = dayTotals.get(dateStr) ?? 0;
+        return `<td class="mx-cell" style="font-weight:600;color:${val > 0 ? '#1F2937' : '#CBD5E1'};">${val > 0 ? val.toFixed(1) : '—'}</td>`;
+      })
+      .join('');
+
+    return `
+    <section class="card">
+      <div class="section-head">Monthly Summary (Name · Dates · Working Hours)</div>
+      <div class="table-wrap">
+        <table class="mx-table">
+          <thead>
+            <tr>
+              <th class="mx-name-th">Name</th>
+              ${dateHeaders}
+              <th class="mx-total-th">Working Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${bodyRows || `<tr><td colspan="${dates.length + 2}" class="empty">No attendance records found for this month.</td></tr>`}
+          </tbody>
+          ${
+            usersSorted.length > 0
+              ? `<tfoot>
+            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
+              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:600;">Total Working Hours</td>
+              ${footerCells}
+              <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${grandTotalHours.toFixed(2)}h</td>
+            </tr>
+          </tfoot>`
+              : ''
+          }
+        </table>
+      </div>
+    </section>`;
+  })();
+
   const dailyTableHtml =
     options.view === 'weekly'
       ? ''
@@ -463,7 +615,7 @@ export function buildAttendanceHtmlReport(
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px; background: #F7F8FA; color: #1F2937; font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; font-size: 13.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-  .wrap { max-width: 1080px; margin: 0 auto; }
+  .wrap { max-width: ${options.view === 'monthly' ? '1360px' : '1080px'}; margin: 0 auto; }
   .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
   h1 { margin: 0; font-size: 20px; font-weight: 600; color: #1F2937; }
   .sub { margin: 4px 0 0; font-size: 12px; color: #6B7280; }
@@ -488,11 +640,20 @@ export function buildAttendanceHtmlReport(
   .small { font-size: 11.5px; min-width: 140px; }
   .mod-badge { display: inline-block; background: #FFFBEB; color: #92400E; border: 1px solid #FDE68A; border-radius: 999px; padding: 1px 7px; font-size: 10.5px; font-weight: 600; }
   .empty { text-align: center; color: #6B7280; padding: 24px; }
+  .mx-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .mx-name-th { min-width: 130px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; }
+  .mx-name { min-width: 130px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 7px 10px; white-space: nowrap; }
+  .mx-day { text-align: center; padding: 5px 3px; min-width: 28px; font-size: 10.5px; }
+  .mx-cell { text-align: center; padding: 6px 3px; font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mx-total-th { text-align: right; min-width: 88px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 6px 10px; white-space: nowrap; }
+  .mx-total { text-align: right; min-width: 88px; border-left: 1px solid #E5E7EB; padding: 7px 10px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 8px; }
+  @page { size: landscape; margin: 10mm; }
   @media print {
     body { background: #FFFFFF; padding: 0; }
     .print-btn { display: none; }
     .card { break-inside: avoid; }
+    .mx-name, .mx-name-th { position: static; }
   }
 </style>
 </head>
@@ -506,6 +667,7 @@ export function buildAttendanceHtmlReport(
       <button type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
     </div>
     ${summaryHtml}
+    ${monthlyMatrixHtml}
     ${weeklyTableHtml}
     ${dailyTableHtml}
     <div class="footer">SAP GLAZING · Attendance Report</div>
