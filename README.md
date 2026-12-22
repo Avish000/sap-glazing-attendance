@@ -5,12 +5,12 @@ Simple, secure, mobile-friendly office attendance PWA built with Next.js 15 (App
 ## Features
 
 - **Clean, calm light UI** (`#F7F8FA` background, `#FFFFFF` cards/tables, `#E5E7EB` borders, `#1F2937` text, `#2563EB` accent) with custom FacadeMart SVG logo & icons.
-- **PWA (`v1`)** — installable on Android, iPhone, and Desktop with `manifest.webmanifest`, `192`/`512`/`apple-touch-icon` PNGs, safe service worker (`public/sw.js`), and in-app **Install App** button.
+- **PWA (`v1`)** — installable on Android, iPhone, and Desktop with `manifest.webmanifest`, `192`/`512`/`apple-touch-icon` PNGs, safe service worker (`public/sw.js`), in-app **Install App** button, and animated **`SAP GLAZING` logo + name splash screen** on launch/install.
 - **Name + Password Login** (case-insensitive Name match; `USR-XX` IDs kept strictly internal).
   - Passwords hashed with Node `crypto.scrypt` + random 16-byte salt (verified with `timingSafeEqual`).
   - Revocable MongoDB-backed sessions (default **30 days**, TTL auto-cleanup), signed `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookies.
 - **4 Statuses Only:** `Present`, `Half-Day`, `WFH`, `On Leave` (`On Leave` styled red).
-- **6-Day Work Week (Mon–Sat):** Sundays are automatic **Weekly Holidays** (no check-in, no leave, no auto-check-in, no 10:30 AM notification).
+- **6-Day Work Week (Mon–Sat):** Sundays are automatic **Weekly Holidays** (`Sunday Off` across UI, week calculations, PDF/Excel reports, check-in/out/edit blocks, and 10:30 AM push reminders).
 - **Default Check-In / Check-Out Page (`/checkin`)**
   - Not checked in: Date + **Check In** + **On Leave**.
   - **20m Office Geofence Auto Check-In** (`19.197033, 72.949823`) with server-side Haversine verification and a full-screen green tick **`Checked In!`** confirmation overlay.
@@ -21,17 +21,24 @@ Simple, secure, mobile-friendly office attendance PWA built with Next.js 15 (App
   - Fresh browser GPS (`maximumAge: 0`) required on every check-in, check-out, and edit.
   - Separate locked **`In:`** (check-in) and **`Out:`** (check-out) clickable Google Maps links; edits record their live GPS separately inside `Modified History`.
 - **Dashboard (`/dashboard`)**
-  - KPI cards (`Days Logged`, `Weekly Hours`, `Present`, `Half-Day`, `WFH`, `On Leave`), month & range pills, `My Report` table (`Date ↕ | Check In | Check Out | Hours | Status | Location | Modified / Action`), same-day-only editing, and direct **PDF** downloads (no `Modified` column in exports).
+  - KPI cards (`Days Logged`, `Weekly Hours`, `Present`, `Half-Day`, `WFH`, `On Leave`), month & range pills, `My Report` table (`Date ↕ | Check In | Check Out | Hours | Status | Location | Modified / Action`), same-day-only editing, and direct **PDF** downloads (`jspdf`, no `Modified` column).
 - **Admin Console (`/admin`)**
-  - Daily summary + expandable `Not Marked` list, `Attendance Report`, `Monthly Summary`, collapsible `Weekly & Monthly Hours`, date-wise `Modified History` (with GPS pins), `Users` management, and **Excel (`.xlsx`) / PDF** exports.
+  - Daily summary (`Sunday Off` indicator on Sundays) + expandable `Not Marked` list, compact single-row filter/export toolbar, `Attendance Report`, `Monthly Summary`, collapsible `Weekly & Monthly Hours`, date-wise `Modified History` (with GPS pins), and `Users` management.
+  - **Direct Exports (Admin accounts automatically excluded — regular users only):**
+    - **Excel (`.xlsx` via `exceljs`, no CSV):**
+      - *Attendance Report*: full `User | Department | Date | Week (Mon-Sat) | Check In | Check Out | Hours | Status | Check-In Location | Check-Out Location` (clickable Google Maps links + auto-filter).
+      - *Monthly Summary* & *Weekly & Monthly Hours*: `Name × Dates × hours` + live `=SUM(...)` `Total Hours` column (no bottom total row).
+      - *Modified History*: complete date-wise edit log (`Edit Date | Edit Time | User | Department | Record Date | Field Modified | From | To | Edited By | Edit Location`).
+    - **PDF (`jspdf` + `jspdf-autotable`):** clean A4 portrait/landscape direct downloads matching each tab with compact `Name` and `Total Hours` columns.
 - **10:30 AM IST Web Push Phone Notifications**
   - Bell **`Alerts`** toggle subscribes phones to real Web Push stored in MongoDB Atlas (`push_subscriptions`).
   - Free Netlify Scheduled Function (`netlify/functions/checkin-reminder.mjs`) triggers daily at **`0 5 * * *` UTC (10:30 AM IST)** (skips Sundays and users already marked), with **`Check In`** and **`On Leave`** notification actions.
 
 ## Security Highlights
 
-- All secrets (`MONGODB_URI`, `AUTH_SECRET`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`) read strictly from environment variables.
-- Strict `zod` validation with `.strict()` schemas, MongoDB operator-injection guard, CSRF origin checks, login rate limiting, spreadsheet cell sanitization, and security headers in `next.config.mjs`.
+- All secrets (`MONGODB_URI`, `AUTH_SECRET`, `VAPID_PRIVATE_KEY`, `CRON_SECRET`) read strictly from environment variables (never tracked in git).
+- Strict `zod` validation with `.strict()` schemas, MongoDB operator-injection guard, CSRF origin checks (`checkSameOrigin`), login rate limiting, `timingSafeEqual` cron bearer verification, spreadsheet cell sanitization, and hardened CSP (`'unsafe-eval'` disabled in production) + security headers (`X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS on Netlify).
+- All report exports require authentication and automatically exclude admin accounts.
 
 ## Local Setup
 
