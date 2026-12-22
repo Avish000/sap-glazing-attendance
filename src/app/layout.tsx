@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { PwaRegister } from '@/components/PwaInstaller';
+import { SplashScreen } from '@/components/SplashScreen';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -35,6 +36,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="min-h-screen bg-app-bg text-app-text antialiased">
         <PwaRegister />
+        <SplashScreen />
         {children}
       </body>
     </html>

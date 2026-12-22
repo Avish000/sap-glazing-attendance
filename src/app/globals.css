@@ -59,3 +59,112 @@
     @apply inline-flex items-center justify-center gap-2 rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-600/30 disabled:cursor-not-allowed disabled:opacity-50 transition-colors;
   }
 }
+
+/* Simple creative PWA splash animations */
+@keyframes splashLogoPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splashRingPulse {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.86);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@keyframes splashTitleRise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+    letter-spacing: 0.28em;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.14em;
+  }
+}
+
+@keyframes splashBarFill {
+  0% {
+    width: 0%;
+    opacity: 0.7;
+  }
+  100% {
+    width: 100%;
+    opacity: 1;
+  }
+}
+
+@keyframes splashFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.splash-logo {
+  animation: splashLogoPop 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-ring {
+  animation: splashRingPulse 1.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.splash-ring-delayed {
+  animation: splashRingPulse 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.4s infinite;
+}
+
+.splash-title {
+  opacity: 0;
+  animation: splashTitleRise 0.62s cubic-bezier(0.22, 1, 0.36, 1) 0.16s forwards;
+}
+
+.splash-bar {
+  width: 0%;
+  animation: splashBarFill 1.05s cubic-bezier(0.25, 1, 0.5, 1) 0.22s forwards;
+}
+
+.splash-badge {
+  opacity: 0;
+  animation: splashFadeUp 0.45s ease-out 0.38s forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo,
+  .splash-title,
+  .splash-badge {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    letter-spacing: 0.14em;
+  }
+  .splash-ring,
+  .splash-ring-delayed {
+    animation: none;
+    opacity: 0;
+  }
+  .splash-bar {
+    animation: none;
+    width: 100%;
+  }
+}
