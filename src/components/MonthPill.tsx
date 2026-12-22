@@ -28,7 +28,7 @@ export function MonthPill({
   return (
     <label
       htmlFor={id}
-      className="relative inline-flex h-[34px] items-center gap-2 rounded-md border border-app-border bg-white px-3 text-xs cursor-pointer hover:bg-gray-50 focus-within:border-app-accent focus-within:ring-2 focus-within:ring-app-accent/20"
+      className="relative inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-md border border-app-border bg-white px-2.5 text-xs cursor-pointer hover:bg-gray-50 focus-within:border-app-accent focus-within:ring-2 focus-within:ring-app-accent/20"
     >
       <span className="font-medium text-app-muted whitespace-nowrap">{label}</span>
       {formatted && (

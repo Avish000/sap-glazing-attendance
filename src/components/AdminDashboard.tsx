@@ -807,38 +807,111 @@ export function AdminDashboard({
         activeTab === 'matrix' ||
         activeTab === 'weekly' ||
         activeTab === 'history') && (
-        <div className="card p-4 space-y-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-app-muted" />
-              <input
-                type="text"
-                placeholder="Search by name or department..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="input-field pl-9"
+        <div className="card p-3">
+          <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap min-w-0">
+              <div className="relative w-full sm:w-44 shrink-0">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-app-muted" />
+                <input
+                  type="text"
+                  placeholder="Search name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-[34px] w-full rounded-md border border-app-border bg-white pl-8 pr-2.5 text-xs text-app-text placeholder:text-app-muted focus:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/20"
+                />
+              </div>
+
+              <MonthPill
+                id="admin-month"
+                label="Month"
+                value={month}
+                onChange={(val) => {
+                  if (val) {
+                    setMonth(val);
+                    setStartMonth('');
+                    setEndMonth('');
+                    setFeedback(null);
+                  }
+                }}
               />
+
+              <MonthPill
+                id="admin-start-month"
+                label="Start"
+                value={startMonth}
+                onChange={(val) => {
+                  setStartMonth(val);
+                  setFeedback(null);
+                }}
+              />
+
+              <MonthPill
+                id="admin-end-month"
+                label="End"
+                value={endMonth}
+                onChange={(val) => {
+                  setEndMonth(val);
+                  setFeedback(null);
+                }}
+              />
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as AttendanceStatus | '')}
+                className="h-[34px] shrink-0 rounded-md border border-app-border bg-white px-2.5 text-xs font-medium text-app-text focus:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/20"
+                aria-label="Filter by status"
+              >
+                <option value="">All Statuses</option>
+                {ATTENDANCE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+
+              {(isRangeActive || statusFilter || searchQuery) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartMonth('');
+                    setEndMonth('');
+                    setMonth(today.slice(0, 7));
+                    setStatusFilter('');
+                    setSearchQuery('');
+                    setFeedback(null);
+                  }}
+                  className="shrink-0 text-xs font-medium text-app-accent hover:underline px-1"
+                >
+                  Reset
+                </button>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 rounded-md border border-app-border bg-app-bg/60 p-1">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 xl:flex-nowrap">
+              <div className="inline-flex h-[34px] items-center gap-1 rounded-md border border-app-border bg-app-bg/60 px-1">
                 <select
                   value={exportScope}
                   onChange={(e) =>
                     setExportScope(e.target.value as 'weekly' | 'monthly' | 'all')
                   }
-                  className="rounded border border-app-border bg-white px-2.5 py-1 text-xs font-medium text-app-text focus:border-app-accent focus:outline-none"
+                  className="h-[26px] rounded border border-app-border bg-white px-2 text-xs font-medium text-app-text focus:border-app-accent focus:outline-none"
                   aria-label="Select report range to download"
                 >
                   <option value="weekly">Weekly Report</option>
                   <option value="monthly">Monthly Report</option>
                   <option value="all">All Report</option>
                 </select>
-                <a href={exportUrl('xlsx')} className="btn-secondary px-2.5 py-1 text-xs">
+                <a
+                  href={exportUrl('xlsx')}
+                  className="btn-secondary h-[26px] px-2 py-0 text-xs whitespace-nowrap"
+                >
                   <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
                   Excel
                 </a>
-                <a href={exportUrl('pdf')} className="btn-secondary px-2.5 py-1 text-xs">
+                <a
+                  href={exportUrl('pdf')}
+                  className="btn-secondary h-[26px] px-2 py-0 text-xs whitespace-nowrap"
+                >
                   <Download className="h-3.5 w-3.5" />
                   PDF
                 </a>
@@ -847,79 +920,12 @@ export function AdminDashboard({
                 type="button"
                 onClick={() => setAttModal({ open: true, mode: 'create', record: null })}
                 disabled={users.length === 0}
-                className="btn-primary px-3 py-1.5 text-xs"
+                className="btn-primary h-[34px] px-3 py-0 text-xs whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Entry
               </button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <MonthPill
-              id="admin-month"
-              label="Month"
-              value={month}
-              onChange={(val) => {
-                if (val) {
-                  setMonth(val);
-                  setStartMonth('');
-                  setEndMonth('');
-                  setFeedback(null);
-                }
-              }}
-            />
-
-            <MonthPill
-              id="admin-start-month"
-              label="Start"
-              value={startMonth}
-              onChange={(val) => {
-                setStartMonth(val);
-                setFeedback(null);
-              }}
-            />
-
-            <MonthPill
-              id="admin-end-month"
-              label="End"
-              value={endMonth}
-              onChange={(val) => {
-                setEndMonth(val);
-                setFeedback(null);
-              }}
-            />
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as AttendanceStatus | '')}
-              className="h-[34px] rounded-md border border-app-border bg-white px-3 text-xs font-medium text-app-text focus:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/20"
-              aria-label="Filter by status"
-            >
-              <option value="">All Statuses</option>
-              {ATTENDANCE_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-
-            {(isRangeActive || statusFilter || searchQuery) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStartMonth('');
-                  setEndMonth('');
-                  setMonth(today.slice(0, 7));
-                  setStatusFilter('');
-                  setSearchQuery('');
-                  setFeedback(null);
-                }}
-                className="text-xs font-medium text-app-accent hover:underline px-1.5"
-              >
-                Reset
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -1434,24 +1440,24 @@ export function AdminDashboard({
       {/* Users Tab */}
       {activeTab === 'users' && (
         <section className="card overflow-hidden">
-          <div className="flex flex-col gap-3 border-b border-app-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-app-muted" />
+          <div className="flex flex-col gap-2 border-b border-app-border p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-app-muted" />
               <input
                 type="text"
-                placeholder="Search by name or department..."
+                placeholder="Search name..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                className="input-field pl-9"
+                className="h-[34px] w-full rounded-md border border-app-border bg-white pl-8 pr-2.5 text-xs text-app-text placeholder:text-app-muted focus:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/20"
               />
             </div>
 
             <button
               type="button"
               onClick={() => setUserModal({ open: true, mode: 'create', user: null })}
-              className="btn-primary px-3.5 py-2 text-xs sm:text-sm"
+              className="btn-primary h-[34px] px-3 py-0 text-xs whitespace-nowrap"
             >
-              <UserPlus className="h-4 w-4" />
+              <UserPlus className="h-3.5 w-3.5" />
               Create User
             </button>
           </div>
