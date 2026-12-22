@@ -255,8 +255,8 @@ export function NotificationToggle() {
       disabled={busy}
       className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
         enabled
-          ? 'border-blue-200 bg-blue-50 text-app-accent hover:bg-blue-100'
-          : 'border-app-border bg-white text-app-muted hover:bg-gray-50 hover:text-app-text'
+          ? 'border-[#FF9419]/45 bg-[#FF9419]/15 text-[#FF9419] hover:bg-[#FF9419]/25'
+          : 'border-white/15 bg-white/5 text-gray-200 hover:bg-white/10 hover:text-white'
       }`}
       title={
         enabled

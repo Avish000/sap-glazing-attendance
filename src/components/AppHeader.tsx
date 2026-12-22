@@ -46,8 +46,22 @@ export function AppHeader({ user }: { user: SafeUser }) {
     }
   }
 
+  const desktopLinkCls = (active: boolean) =>
+    `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+      active
+        ? 'bg-[#FF9419]/15 text-[#FF9419] ring-1 ring-inset ring-[#FF9419]/35'
+        : 'text-gray-300 hover:bg-white/10 hover:text-white'
+    }`;
+
+  const mobileLinkCls = (active: boolean) =>
+    `flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
+      active
+        ? 'bg-[#FF9419]/15 text-[#FF9419] ring-1 ring-inset ring-[#FF9419]/35'
+        : 'text-gray-300 hover:text-white'
+    }`;
+
   return (
-    <header className="sticky top-0 z-30 border-b border-app-border bg-white">
+    <header className="sticky top-0 z-30 border-b border-[#FF9419]/35 bg-[#111827] shadow-sm">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-5 min-w-0">
           <Link
@@ -60,11 +74,11 @@ export function AppHeader({ user }: { user: SafeUser }) {
               alt="SAP GLAZING"
               width={36}
               height={36}
-              className="h-9 w-9 shrink-0 rounded-md object-cover border border-app-border"
+              className="h-9 w-9 shrink-0 rounded-md bg-white object-contain p-0.5 ring-1 ring-white/20"
             />
-            <span className="inline-flex items-center gap-1.5 text-base font-semibold tracking-wide text-app-text">
+            <span className="inline-flex items-center gap-1.5 text-base font-semibold tracking-wide text-white">
               SAP GLAZING
-              <span className="rounded border border-app-border bg-app-bg px-1.5 py-0.5 text-[10px] font-medium leading-none text-app-muted">
+              <span className="rounded border border-white/15 bg-white/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-gray-300">
                 {APP_VERSION}
               </span>
             </span>
@@ -73,56 +87,27 @@ export function AppHeader({ user }: { user: SafeUser }) {
           <nav className="hidden sm:flex items-center gap-1">
             {user.role === 'admin' ? (
               <>
-                <Link
-                  href="/admin"
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/admin')
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                  }`}
-                >
+                <Link href="/admin" className={desktopLinkCls(pathname.startsWith('/admin'))}>
                   Admin Console
                 </Link>
-                <Link
-                  href="/checkin"
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/checkin')
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                  }`}
-                >
+                <Link href="/checkin" className={desktopLinkCls(pathname.startsWith('/checkin'))}>
                   Check In / Out
                 </Link>
                 <Link
                   href="/dashboard"
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/dashboard')
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                  }`}
+                  className={desktopLinkCls(pathname.startsWith('/dashboard'))}
                 >
                   Dashboard
                 </Link>
               </>
             ) : (
               <>
-                <Link
-                  href="/checkin"
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/checkin')
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                  }`}
-                >
+                <Link href="/checkin" className={desktopLinkCls(pathname.startsWith('/checkin'))}>
                   Check In / Out
                 </Link>
                 <Link
                   href="/dashboard"
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                    pathname.startsWith('/dashboard')
-                      ? 'bg-app-accent-soft text-app-accent'
-                      : 'text-app-muted hover:bg-gray-100 hover:text-app-text'
-                  }`}
+                  className={desktopLinkCls(pathname.startsWith('/dashboard'))}
                 >
                   Dashboard
                 </Link>
@@ -133,7 +118,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <NotificationToggle />
-          <PwaInstallButton />
+          <PwaInstallButton className="inline-flex items-center gap-1.5 rounded-md border border-[#FF9419]/45 bg-[#FF9419]/15 px-3 py-1.5 text-xs sm:text-sm font-medium text-[#FF9419] hover:bg-[#FF9419]/25 transition-colors" />
 
           <div ref={menuRef} className="relative">
             <button
@@ -143,7 +128,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
               aria-expanded={menuOpen}
               aria-label={`Open profile menu for ${user.name}`}
               title={user.name}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-blue-200 bg-app-accent-soft text-sm font-semibold text-app-accent hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-app-accent/30 transition-colors"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#FF9419]/50 bg-[#FF9419]/15 text-sm font-semibold text-[#FF9419] hover:bg-[#FF9419]/25 focus:outline-none focus:ring-2 focus:ring-[#FF9419]/40 transition-colors"
             >
               {initial}
             </button>
@@ -154,7 +139,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
                 className="absolute right-0 mt-2 w-52 overflow-hidden rounded-lg border border-app-border bg-white shadow-md z-40"
               >
                 <div className="flex items-center gap-2.5 border-b border-app-border px-3.5 py-3">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-app-accent-soft text-xs font-semibold text-app-accent">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-orange-200 bg-orange-50 text-xs font-semibold text-[#C26500]">
                     {initial}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -162,7 +147,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
                       {user.name}
                     </p>
                     {user.role === 'admin' && (
-                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded border border-blue-200 bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-700">
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded border border-orange-200 bg-orange-50 px-1.5 py-0 text-[10px] font-medium text-[#C26500]">
                         <ShieldCheck className="h-2.5 w-2.5" />
                         Admin
                       </span>
@@ -185,37 +170,16 @@ export function AppHeader({ user }: { user: SafeUser }) {
         </div>
       </div>
 
-      <nav className="flex sm:hidden items-center gap-1 border-t border-app-border px-4 py-2 bg-app-bg/60">
+      <nav className="flex sm:hidden items-center gap-1 border-t border-white/10 px-4 py-2 bg-[#0B0F19]">
         {user.role === 'admin' && (
-          <Link
-            href="/admin"
-            className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
-              pathname.startsWith('/admin')
-                ? 'bg-white border border-app-border text-app-accent'
-                : 'text-app-muted'
-            }`}
-          >
+          <Link href="/admin" className={mobileLinkCls(pathname.startsWith('/admin'))}>
             Admin
           </Link>
         )}
-        <Link
-          href="/checkin"
-          className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
-            pathname.startsWith('/checkin')
-              ? 'bg-white border border-app-border text-app-accent'
-              : 'text-app-muted'
-          }`}
-        >
+        <Link href="/checkin" className={mobileLinkCls(pathname.startsWith('/checkin'))}>
           Check In / Out
         </Link>
-        <Link
-          href="/dashboard"
-          className={`flex-1 text-center rounded-md px-2 py-1.5 text-xs font-medium ${
-            pathname.startsWith('/dashboard')
-              ? 'bg-white border border-app-border text-app-accent'
-              : 'text-app-muted'
-          }`}
-        >
+        <Link href="/dashboard" className={mobileLinkCls(pathname.startsWith('/dashboard'))}>
           Dashboard
         </Link>
       </nav>
