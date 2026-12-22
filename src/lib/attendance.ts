@@ -402,9 +402,6 @@ export function buildAttendanceHtmlReport(
                   if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
                     return `<td class="num mono" style="${rowBg}color:#1F2937;">${rec.totalHours.toFixed(2)}h</td>`;
                   }
-                  if (rec.status === 'On Leave') {
-                    return `<td class="num" style="background:#FEF2F2;color:#B91C1C;font-weight:600;">Leave</td>`;
-                  }
                   return `<td class="num muted" style="${rowBg}">—</td>`;
                 })
                 .join('');
@@ -666,20 +663,9 @@ export function buildAttendanceHtmlReport(
               return `<td class="mx-cell" style="${bg}color:#CBD5E1;">—</td>`;
             }
             if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
-              return `<td class="mx-cell" style="${bg}color:#1F2937;font-weight:500;">${rec.totalHours.toFixed(1)}</td>`;
+              return `<td class="mx-cell" style="${bg}color:#1F2937;font-weight:500;">${rec.totalHours.toFixed(2)}</td>`;
             }
-            if (rec.status === 'On Leave') {
-              return `<td class="mx-cell" style="background:#FEF2F2;color:#B91C1C;font-weight:600;">L</td>`;
-            }
-            const tag =
-              rec.status === 'WFH' ? 'W' : rec.status === 'Half-Day' ? 'H' : 'P';
-            const tagColor =
-              rec.status === 'WFH'
-                ? '#1D4ED8'
-                : rec.status === 'Half-Day'
-                  ? '#4338CA'
-                  : '#047857';
-            return `<td class="mx-cell" style="${bg}color:${tagColor};font-weight:600;" title="${escapeHtml(rec.status)}">${tag}</td>`;
+            return `<td class="mx-cell" style="${bg}color:#CBD5E1;">—</td>`;
           })
           .join('');
         return `

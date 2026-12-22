@@ -1272,40 +1272,16 @@ export function AdminDashboard({
                               key={d.dateStr}
                               className={`border-r border-gray-100 px-1.5 py-2 text-center font-medium text-app-text whitespace-nowrap ${sunBg}`}
                             >
-                              {rec.totalHours.toFixed(1)}
+                              {rec.totalHours.toFixed(2)}
                             </td>
                           );
                         }
-                        if (rec.status === 'On Leave') {
-                          return (
-                            <td
-                              key={d.dateStr}
-                              className="border-r border-gray-100 bg-red-50 px-1.5 py-2 text-center font-semibold text-red-700"
-                              title="On Leave"
-                            >
-                              L
-                            </td>
-                          );
-                        }
-                        const tag =
-                          rec.status === 'WFH'
-                            ? 'W'
-                            : rec.status === 'Half-Day'
-                              ? 'H'
-                              : 'P';
-                        const colorClass =
-                          rec.status === 'WFH'
-                            ? 'text-blue-700'
-                            : rec.status === 'Half-Day'
-                              ? 'text-indigo-700'
-                              : 'text-emerald-700';
                         return (
                           <td
                             key={d.dateStr}
-                            className={`border-r border-gray-100 px-1.5 py-2 text-center font-semibold ${colorClass} ${sunBg}`}
-                            title={rec.status}
+                            className={`border-r border-gray-100 px-1.5 py-2 text-center text-gray-300 ${sunBg}`}
                           >
-                            {tag}
+                            —
                           </td>
                         );
                       })}
