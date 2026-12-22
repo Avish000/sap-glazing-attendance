@@ -22,7 +22,11 @@ import {
 } from '@/lib/datetime';
 import { getAppTimezone } from '@/lib/env';
 import { hasUnsafeQueryParams } from '@/lib/security';
-import { listAttendanceRecords, type AttendanceQuery } from '@/lib/store';
+import {
+  listAllUsers,
+  listAttendanceRecords,
+  type AttendanceQuery,
+} from '@/lib/store';
 import { userIdParamSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
@@ -159,8 +163,19 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const docs = await listAttendanceRecords(query);
-    const records = docs.map(toAttendanceDTO);
+    const [docs, allUsers] = await Promise.all([
+      listAttendanceRecords(query),
+      isAdmin ? listAllUsers() : Promise.resolve([]),
+    ]);
+    const adminUserIds = new Set(
+      allUsers.filter((u) => u.role === 'admin').map((u) => u.userId)
+    );
+    if (isAdmin) {
+      adminUserIds.add(auth.user.userId);
+    }
+    const records = docs
+      .filter((d) => !adminUserIds.has(d.userId))
+      .map(toAttendanceDTO);
     const timezone = getAppTimezone();
 
     const scopeLabel = isAdmin ? 'admin' : auth.user.userId.toLowerCase();
@@ -176,7 +191,7 @@ export async function GET(req: NextRequest) {
         section,
         period: dateLabel,
         scopeLabel: isAdmin
-          ? 'All Users (Admin Report)'
+          ? 'All Users'
           : `${auth.user.name} · ${auth.user.department}`,
         timezone,
         isAdmin,
@@ -199,7 +214,7 @@ export async function GET(req: NextRequest) {
         section,
         period: dateLabel,
         scopeLabel: isAdmin
-          ? 'All Users (Admin Report)'
+          ? 'All Users'
           : `${auth.user.name} · ${auth.user.department}`,
         timezone,
         showUserColumn: isAdmin,
@@ -255,7 +270,7 @@ export async function GET(req: NextRequest) {
       section,
       period: dateLabel,
       scopeLabel: isAdmin
-        ? 'All Users (Admin Report)'
+        ? 'All Users'
         : `${auth.user.name} · ${auth.user.department}`,
       timezone,
       isAdmin,
