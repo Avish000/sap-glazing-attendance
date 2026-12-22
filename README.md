@@ -21,9 +21,9 @@ Simple, secure, mobile-friendly office attendance PWA built with Next.js 15 (App
   - Fresh browser GPS (`maximumAge: 0`) required on every check-in, check-out, and edit.
   - Separate locked **`In:`** (check-in) and **`Out:`** (check-out) clickable Google Maps links; edits record their live GPS separately inside `Modified History`.
 - **Dashboard (`/dashboard`)**
-  - KPI cards (`Days Logged`, `Weekly Hours`, `Present`, `Half-Day`, `WFH`, `On Leave`), month & range pills, `My Report` table (`Date ↕ | Check In | Check Out | Hours | Status | Location | Modified / Action`), same-day-only editing, and HTML Table downloads (no `Modified` column in exports).
+  - KPI cards (`Days Logged`, `Weekly Hours`, `Present`, `Half-Day`, `WFH`, `On Leave`), month & range pills, `My Report` table (`Date ↕ | Check In | Check Out | Hours | Status | Location | Modified / Action`), same-day-only editing, and direct **PDF** downloads (no `Modified` column in exports).
 - **Admin Console (`/admin`)**
-  - Daily summary + expandable `Not Marked` list, `Attendance Report`, `Monthly Summary`, collapsible `Weekly & Monthly Hours`, date-wise `Modified History` (with GPS pins), `Users` management, and Excel (`.xlsx`)/Table exports.
+  - Daily summary + expandable `Not Marked` list, `Attendance Report`, `Monthly Summary`, collapsible `Weekly & Monthly Hours`, date-wise `Modified History` (with GPS pins), `Users` management, and **Excel (`.xlsx`) / PDF** exports.
 - **10:30 AM IST Web Push Phone Notifications**
   - Bell **`Alerts`** toggle subscribes phones to real Web Push stored in MongoDB Atlas (`push_subscriptions`).
   - Free Netlify Scheduled Function (`netlify/functions/checkin-reminder.mjs`) triggers daily at **`0 5 * * *` UTC (10:30 AM IST)** (skips Sundays and users already marked), with **`Check In`** and **`On Leave`** notification actions.
@@ -72,7 +72,7 @@ Verify live health at `GET /api/health` and push config at `GET /api/notificatio
 | `POST` | `/api/attendance` | Auth | `auto_check_in`, `check_in`, `check_out`, `on_leave`, `save`, or admin create |
 | `PATCH` | `/api/attendance/[id]` | Auth | Edit today's record (users, GPS required) or any record (admins) |
 | `DELETE` | `/api/attendance/[id]` | Admin | Delete attendance record |
-| `GET` | `/api/attendance/export` | Auth | Download Excel (`.xlsx`) or HTML Table report (JSON admin-only) |
+| `GET` | `/api/attendance/export` | Auth | Download direct **PDF** or **Excel (`.xlsx`)** report (JSON admin-only) |
 | `GET` | `/api/notifications/public-key` | Public | VAPID public key status |
 | `POST` / `DELETE` | `/api/notifications/subscribe` | Auth | Save or remove phone Web Push subscription |
 | `GET` / `POST` | `/api/cron/checkin-reminder` | Cron Secret | Send 10:30 AM IST phone push reminders (skips Sundays) |

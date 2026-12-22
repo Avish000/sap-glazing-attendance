@@ -461,7 +461,7 @@ export function UserDashboard({
 
   const exportUrl = (view: 'weekly' | 'monthly') => {
     const params = new URLSearchParams();
-    params.set('format', 'html');
+    params.set('format', 'pdf');
     params.set('view', view);
     if (startMonth || endMonth) {
       const s = startMonth || endMonth;

@@ -545,7 +545,7 @@ export function AdminDashboard({
     }
   }
 
-  const exportUrl = (format: 'xlsx' | 'html') => {
+  const exportUrl = (format: 'xlsx' | 'pdf') => {
     const params = new URLSearchParams();
     params.set('format', format);
     params.set('view', exportScope);
@@ -838,9 +838,9 @@ export function AdminDashboard({
                   <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
                   Excel
                 </a>
-                <a href={exportUrl('html')} className="btn-secondary px-2.5 py-1 text-xs">
+                <a href={exportUrl('pdf')} className="btn-secondary px-2.5 py-1 text-xs">
                   <Download className="h-3.5 w-3.5" />
-                  Table
+                  PDF
                 </a>
               </div>
               <button

@@ -6,6 +6,7 @@ import {
   type ExportSection,
 } from '@/lib/attendance';
 import { buildAttendanceExcelBuffer } from '@/lib/excel';
+import { buildAttendancePdfBuffer } from '@/lib/pdf';
 import { requireApiAuth } from '@/lib/auth';
 import {
   ATTENDANCE_LOCATIONS,
@@ -36,10 +37,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid query parameters.' }, { status: 400 });
   }
 
-  const format = sp.get('format')?.trim().toLowerCase() || 'xlsx';
-  if (format !== 'xlsx' && format !== 'json' && format !== 'html') {
+  const format = sp.get('format')?.trim().toLowerCase() || 'pdf';
+  if (format !== 'pdf' && format !== 'xlsx' && format !== 'json' && format !== 'html') {
     return NextResponse.json(
-      { error: 'Format must be xlsx, html, or json.' },
+      { error: 'Format must be pdf, xlsx, html, or json.' },
       { status: 400 }
     );
   }
@@ -168,6 +169,29 @@ export async function GET(req: NextRequest) {
         ? `sap-glazing-${section}-${view}-${dateLabel}`
         : `sap-glazing-${scopeLabel}-${view}-${dateLabel}`
     ).replace(/[^a-z0-9_-]/gi, '');
+
+    if (format === 'pdf') {
+      const pdfBuffer = buildAttendancePdfBuffer(records, {
+        view,
+        section,
+        period: dateLabel,
+        scopeLabel: isAdmin
+          ? 'All Users (Admin Report)'
+          : `${auth.user.name} · ${auth.user.department}`,
+        timezone,
+        isAdmin,
+      });
+
+      return new NextResponse(new Uint8Array(pdfBuffer), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="${filenameBase}.pdf"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
 
     if (format === 'html') {
       const html = buildAttendanceHtmlReport(records, {
