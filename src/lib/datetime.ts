@@ -121,8 +121,8 @@ export function formatHours(hours: number | null): string {
 }
 
 /**
- * Computes Monday–Sunday week range for a YYYY-MM-DD calendar date in UTC
- * (timezone-independent calendar arithmetic).
+ * Computes Monday–Saturday (6 working days, Sunday off) week range for a
+ * YYYY-MM-DD calendar date in UTC (timezone-independent calendar arithmetic).
  */
 export function getWeekRangeForDate(dateStr: string): {
   weekStart: string;
@@ -139,8 +139,8 @@ export function getWeekRangeForDate(dateStr: string): {
 
   const mon = new Date(dt);
   mon.setUTCDate(dt.getUTCDate() + diffToMonday);
-  const sun = new Date(mon);
-  sun.setUTCDate(mon.getUTCDate() + 6);
+  const sat = new Date(mon);
+  sat.setUTCDate(mon.getUTCDate() + 5);
 
   const toIsoDate = (date: Date) =>
     `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
@@ -156,8 +156,8 @@ export function getWeekRangeForDate(dateStr: string): {
 
   return {
     weekStart: toIsoDate(mon),
-    weekEnd: toIsoDate(sun),
-    label: `${fmtShort(mon)} – ${fmtShort(sun)}`,
+    weekEnd: toIsoDate(sat),
+    label: `${fmtShort(mon)} – ${fmtShort(sat)}`,
   };
 }
 

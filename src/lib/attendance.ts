@@ -282,13 +282,13 @@ export function buildAttendanceHtmlReport(
     options.view === 'weekly'
       ? `
     <section class="card">
-      <div class="section-head">Weekly Hours Breakdown (Mon – Sun)</div>
+      <div class="section-head">Weekly Hours Breakdown (Mon – Sat · Sunday Off)</div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               ${options.showUserColumn ? '<th>Name</th>' : ''}
-              <th>Week (Mon – Sun)</th>
+              <th>Week (Mon – Sat)</th>
               <th class="num">Days</th>
               <th class="num">Weekly Hours</th>
               <th class="num">Total Hours</th>
@@ -379,7 +379,7 @@ export function buildAttendanceHtmlReport(
         ${tableHtml}
       </div>
     </section>
-    <div class="footer">SAP GLAZING · Attendance Report</div>
+    <div class="footer">SAP GLAZING · Attendance Report (Mon–Sat · Sunday Off)</div>
   </div>
 </body>
 </html>`;
@@ -545,7 +545,7 @@ export function buildAttendanceHtmlReport(
           ? String(dd).padStart(2, '0')
           : `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`;
         const sunStyle = isSun ? 'background:#EFF6FF;color:#2563EB;' : '';
-        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
+        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(isSun ? `${formatDisplayDate(dateStr)} · Sunday Off` : formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
       })
       .join('');
 
@@ -729,7 +729,7 @@ export function buildAttendanceHtmlReport(
           ? String(dd).padStart(2, '0')
           : `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}`;
         const sunStyle = isSun ? 'background:#EFF6FF;color:#2563EB;' : '';
-        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
+        return `<th class="mx-day" style="${sunStyle}" title="${escapeHtml(isSun ? `${formatDisplayDate(dateStr)} · Sunday Off` : formatDisplayDate(dateStr))}">${escapeHtml(label)}<div style="font-size:9px;font-weight:500;opacity:0.8;">${DAY_LETTERS[dow]}</div></th>`;
       })
       .join('');
 
@@ -881,7 +881,7 @@ export function buildAttendanceHtmlReport(
     ${monthlyMatrixHtml}
     ${weeklyTableHtml}
     ${dailyTableHtml}
-    <div class="footer">SAP GLAZING · Attendance Report</div>
+    <div class="footer">SAP GLAZING · Attendance Report (Mon–Sat · Sunday Off)</div>
   </div>
 </body>
 </html>`;

@@ -32,6 +32,7 @@ import {
   formatHours,
   formatTime12h,
   getGoogleMapsUrl,
+  isSundayDate,
 } from '@/lib/datetime';
 import type {
   AttendanceChangeItem,
@@ -607,8 +608,13 @@ export function AdminDashboard({
           <h1 className="text-xl font-semibold tracking-tight text-app-text">
             Admin Console
           </h1>
-          <p className="text-sm text-app-muted">
-            Today: {formatDisplayDate(today)}
+          <p className="text-sm text-app-muted flex flex-wrap items-center gap-2">
+            <span>Today: {formatDisplayDate(today)}</span>
+            {isSundayDate(today) && (
+              <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                Sunday Off
+              </span>
+            )}
           </p>
         </div>
 
@@ -700,17 +706,19 @@ export function AdminDashboard({
           </div>
           <button
             type="button"
-            onClick={() => setShowNotMarked((v) => !v)}
+            onClick={() => {
+              if (!isSundayDate(today)) setShowNotMarked((v) => !v);
+            }}
             className="card p-3.5 text-left hover:border-app-accent transition-colors"
           >
             <p className="text-[11px] font-medium text-app-muted">Not Marked</p>
             <p className="mt-1 text-xl font-semibold text-app-text">
-              {summary?.notMarkedCount ?? '—'}
+              {isSundayDate(today) ? 'Off' : (summary?.notMarkedCount ?? '—')}
             </p>
           </button>
         </div>
 
-        {showNotMarked && summary && summary.notMarkedUsers.length > 0 && (
+        {showNotMarked && !isSundayDate(today) && summary && summary.notMarkedUsers.length > 0 && (
           <div className="card p-4">
             <p className="mb-2 text-xs font-medium text-app-text">
               Not marked today ({summary.notMarkedCount}):
@@ -1188,7 +1196,7 @@ export function AdminDashboard({
                           <table className="w-full text-left text-xs">
                             <thead className="border-b border-app-border bg-app-bg text-app-muted font-medium">
                               <tr>
-                                <th className="px-3 py-2">Week (Mon – Sun)</th>
+                                <th className="px-3 py-2">Week (Mon – Sat)</th>
                                 <th className="px-3 py-2 text-right">Days</th>
                                 <th className="px-3 py-2 text-right">Weekly Hours</th>
                               </tr>
@@ -1242,7 +1250,11 @@ export function AdminDashboard({
                     {monthlyMatrix.dateMeta.map((d) => (
                       <th
                         key={d.dateStr}
-                        title={formatDisplayDate(d.dateStr)}
+                        title={
+                          d.isSunday
+                            ? `${formatDisplayDate(d.dateStr)} · Sunday Off`
+                            : formatDisplayDate(d.dateStr)
+                        }
                         className={`min-w-[26px] border-r border-gray-100 px-0.5 py-1.5 text-center ${
                           d.isSunday ? 'bg-blue-50 text-app-accent' : ''
                         }`}

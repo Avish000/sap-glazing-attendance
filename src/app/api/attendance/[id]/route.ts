@@ -5,7 +5,12 @@ import {
   toAttendanceDTO,
 } from '@/lib/attendance';
 import { requireApiAdmin, requireApiAuth } from '@/lib/auth';
-import { calculateTotalHours, getNowDateParts, timeToMinutes } from '@/lib/datetime';
+import {
+  calculateTotalHours,
+  getNowDateParts,
+  isSundayDate,
+  timeToMinutes,
+} from '@/lib/datetime';
 import { checkSameOrigin, readSafeJson } from '@/lib/security';
 import {
   deleteAttendanceRecord,
@@ -65,6 +70,12 @@ export async function PATCH(
         return NextResponse.json(
           { error: "You can only modify today's attendance record." },
           { status: 403 }
+        );
+      }
+      if (isSundayDate(today)) {
+        return NextResponse.json(
+          { error: 'Today is Sunday (Weekly Holiday). Modification is not required.' },
+          { status: 400 }
         );
       }
 

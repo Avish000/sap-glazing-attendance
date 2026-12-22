@@ -133,7 +133,7 @@ export async function buildAttendanceExcelBuffer(
   wb.calcProperties.fullCalcOnLoad = true;
 
   const generatedAt = formatTimestamp12h(new Date().toISOString(), options.timezone);
-  const subtitle = `${options.scopeLabel} · Generated: ${generatedAt}`;
+  const subtitle = `${options.scopeLabel} · Mon–Sat (Sunday Off) · Generated: ${generatedAt}`;
   const section: ExportSection = options.section ?? 'attendance';
 
   const chronological = [...records].sort((a, b) => {
@@ -475,7 +475,7 @@ export async function buildAttendanceExcelBuffer(
     const ws = wb.addWorksheet('Weekly Hours', {
       views: [{ state: 'frozen', ySplit: 3 }],
     });
-    const headers = ['Name', 'Department', 'Week (Mon-Sun)', 'Days Logged', 'Weekly Hours', 'Total Hours'];
+    const headers = ['Name', 'Department', 'Week (Mon-Sat)', 'Days Logged', 'Weekly Hours', 'Total Hours'];
     addTitleBlock(
       ws,
       headers.length,
@@ -532,7 +532,7 @@ export async function buildAttendanceExcelBuffer(
       'Name',
       'Department',
       'Date',
-      'Week (Mon-Sun)',
+      'Week (Mon-Sat)',
       'Check In',
       'Check Out',
       'Hours',
