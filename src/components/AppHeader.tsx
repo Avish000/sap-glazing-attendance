@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import type { SafeUser } from '@/lib/types';
+import { NotificationToggle } from './NotificationToggle';
 import { PwaInstallButton } from './PwaInstaller';
 
 export function AppHeader({ user }: { user: SafeUser }) {
@@ -105,6 +106,7 @@ export function AppHeader({ user }: { user: SafeUser }) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <NotificationToggle />
           <PwaInstallButton />
           <div className="hidden md:flex flex-col items-end leading-tight">
             <span className="text-sm font-medium text-app-text truncate max-w-[180px]">

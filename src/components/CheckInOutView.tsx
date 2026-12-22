@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, LogIn, LogOut } from 'lucide-react';
+import { AlertCircle, CalendarX2, LogIn, LogOut } from 'lucide-react';
 import {
   formatDisplayDate,
   formatTime12h,
@@ -23,8 +23,9 @@ export function CheckInOutView({
 }: CheckInOutViewProps) {
   const [today, setToday] = useState(initialToday);
   const [record, setRecord] = useState<AttendanceRecordDTO | null>(initialRecord);
-  const [busy, setBusy] = useState<'check_in' | 'check_out' | null>(null);
+  const [busy, setBusy] = useState<'check_in' | 'check_out' | 'on_leave' | null>(null);
   const [error, setError] = useState('');
+  const [leavePrompt, setLeavePrompt] = useState(false);
   const [greenOverlay, setGreenOverlay] = useState<{
     open: boolean;
     date: string;
@@ -85,7 +86,12 @@ export function CheckInOutView({
     if (autoAttemptedDateRef.current === today) return;
     autoAttemptedDateRef.current = today;
 
-    if (recordRef.current?.checkIn) return;
+    if (recordRef.current) return;
+
+    // Detect when opened from the 10:30 AM notification's "On Leave" action
+    if (new URLSearchParams(window.location.search).get('action') === 'on_leave') {
+      setLeavePrompt(true);
+    }
 
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
@@ -208,6 +214,62 @@ export function CheckInOutView({
     }
   }
 
+  async function handleOnLeave() {
+    setError('');
+    setLeavePrompt(false);
+    setBusy('on_leave');
+
+    // Capture GPS if available (optional for On Leave since user may be away from office)
+    let latitude: number | null = null;
+    let longitude: number | null = null;
+    if (typeof window !== 'undefined' && 'geolocation' in navigator) {
+      const coords = await new Promise<{ latitude: number; longitude: number } | null>(
+        (resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) =>
+              resolve({
+                latitude: Math.round(pos.coords.latitude * 1e6) / 1e6,
+                longitude: Math.round(pos.coords.longitude * 1e6) / 1e6,
+              }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+          );
+        }
+      );
+      if (coords) {
+        latitude = coords.latitude;
+        longitude = coords.longitude;
+      }
+    }
+
+    try {
+      const res = await fetch('/api/attendance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'on_leave',
+          latitude,
+          longitude,
+        }),
+      });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || 'Could not mark On Leave.');
+        return;
+      }
+      setRecord(data.record as AttendanceRecordDTO);
+    } catch {
+      setError('Network error. Please try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const isOnLeave = Boolean(record && record.status === 'On Leave' && !record.checkIn);
   const isCheckedOut = Boolean(record?.checkIn && record?.checkOut);
   const isCheckedInOnly = Boolean(record?.checkIn && !record?.checkOut);
 
@@ -271,15 +333,39 @@ export function CheckInOutView({
           </div>
         )}
 
-        {/* State 1: Not Checked In Yet — Date + Check-In Button */}
-        {!isCheckedOut && !isCheckedInOnly && (
-          <div className="space-y-6">
+        {/* State: On Leave marked today */}
+        {isOnLeave && record && (
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs font-medium text-app-muted">Date</p>
+              <p className="mt-1 text-base font-semibold text-app-text">
+                {formatDisplayDate(record.date)}
+              </p>
+            </div>
+            <div className="border-t border-app-border pt-4">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-1.5 text-sm font-semibold text-red-700">
+                <CalendarX2 className="h-4 w-4" />
+                On Leave
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* State 1: Not Checked In Yet — Date + Check-In + On Leave */}
+        {!isOnLeave && !isCheckedOut && !isCheckedInOnly && (
+          <div className="space-y-5">
             <div>
               <p className="text-xs font-medium text-app-muted">Date</p>
               <p className="mt-1 text-lg font-semibold text-app-text">
                 {formatDisplayDate(today)}
               </p>
             </div>
+
+            {leavePrompt && (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+                Confirm below to mark today as <strong>On Leave</strong>.
+              </div>
+            )}
 
             <button
               type="button"
@@ -289,6 +375,16 @@ export function CheckInOutView({
             >
               <LogIn className="h-5 w-5" />
               {busy === 'check_in' ? 'Checking in...' : 'Check In'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleOnLeave()}
+              disabled={busy !== null}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 transition-colors"
+            >
+              <CalendarX2 className="h-4 w-4" />
+              {busy === 'on_leave' ? 'Marking leave...' : 'On Leave'}
             </button>
           </div>
         )}

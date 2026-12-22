@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sap-glazing-static-v2';
+const CACHE_NAME = 'sap-glazing-static-v3';
 const STATIC_ASSETS = [
   '/sap-logo.png',
   '/icons/icon-192.png',
@@ -74,5 +74,60 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
     )
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl =
+    event.action === 'on_leave'
+      ? '/checkin?action=on_leave'
+      : '/checkin';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+      for (const client of clientsArr) {
+        if ('focus' in client && client.url.startsWith(self.location.origin)) {
+          if ('navigate' in client) {
+            client.navigate(targetUrl);
+          }
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
+  );
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'SAP GLAZING — Attendance Reminder',
+    body: "It's 10:30 AM! Please check in or mark On Leave for today.",
+    url: '/checkin',
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: 'sap-daily-reminder',
+      requireInteraction: true,
+      actions: [
+        { action: 'check_in', title: 'Check In' },
+        { action: 'on_leave', title: 'On Leave' },
+      ],
+      data: { url: payload.url },
+    })
   );
 });

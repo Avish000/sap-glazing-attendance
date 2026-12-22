@@ -337,6 +337,53 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (action === 'on_leave') {
+      if (existing) {
+        return NextResponse.json(
+          { error: `Attendance is already marked for today (${existing.status}).` },
+          { status: 409 }
+        );
+      }
+
+      const hasCoords = typeof inputLat === 'number' && typeof inputLng === 'number';
+      const roundedLat = hasCoords ? Math.round(inputLat * 1e6) / 1e6 : null;
+      const roundedLng = hasCoords ? Math.round(inputLng * 1e6) / 1e6 : null;
+
+      const history = appendHistory(
+        [],
+        auth.user,
+        'created',
+        'Marked On Leave',
+        [{ field: 'status', from: null, to: 'On Leave' }],
+        now,
+        hasCoords ? { latitude: roundedLat, longitude: roundedLng } : undefined
+      );
+
+      const created = await createAttendanceRecord({
+        userId: auth.user.userId,
+        name: auth.user.name,
+        roleDepartment: auth.user.department,
+        date: today,
+        checkIn: null,
+        checkOut: null,
+        totalHours: null,
+        status: 'On Leave',
+        location: 'Remote',
+        areaNote: '',
+        latitude: roundedLat,
+        longitude: roundedLng,
+        checkOutLatitude: null,
+        checkOutLongitude: null,
+        notes: '',
+        createdAt: now,
+        updatedAt: now,
+        updatedBy: auth.user.userId,
+        history,
+      });
+
+      return NextResponse.json({ record: toAttendanceDTO(created) }, { status: 201 });
+    }
+
     if (action === 'check_in') {
       if (existing?.checkIn) {
         return NextResponse.json(

@@ -86,7 +86,7 @@ const optionalLngSchema = z.number().finite().min(-180).max(180).nullable().opti
 
 export const userMarkAttendanceSchema = z
   .object({
-    action: z.enum(['check_in', 'check_out', 'save', 'auto_check_in']).default('save'),
+    action: z.enum(['check_in', 'check_out', 'save', 'auto_check_in', 'on_leave']).default('save'),
     checkIn: optionalTimeSchema.optional(),
     checkOut: optionalTimeSchema.optional(),
     status: z.enum(USER_ALLOWED_STATUSES).optional(),
