@@ -285,7 +285,9 @@ export function buildAttendanceHtmlReport(
   };
   const grandTotalHours = weeklyUsers.reduce((sum, u) => sum + u.totalHours, 0);
 
-  const summaryHtml = `
+  const summaryHtml = options.showUserColumn
+    ? ''
+    : `
     <div class="kpi-grid">
       <div class="kpi"><div class="kpi-label">Days Logged</div><div class="kpi-val">${records.length}</div></div>
       <div class="kpi"><div class="kpi-label" style="color:#2563EB;">Total Hours</div><div class="kpi-val">${grandTotalHours.toFixed(2)}h</div></div>
@@ -339,6 +341,164 @@ export function buildAttendanceHtmlReport(
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
+
+  // Admin downloads (weekly / monthly / all): single clean Date x Name hours table + per-person Total row
+  if (options.showUserColumn) {
+    const userMap = new Map<string, { userId: string; name: string; totalHours: number }>();
+    const cellMap = new Map<string, AttendanceRecordDTO>();
+
+    for (const r of chronologicalRecords) {
+      let u = userMap.get(r.userId);
+      if (!u) {
+        u = { userId: r.userId, name: r.name, totalHours: 0 };
+        userMap.set(r.userId, u);
+      }
+      if (typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)) {
+        u.totalHours += r.totalHours;
+      }
+      cellMap.set(`${r.date}|${r.userId}`, r);
+    }
+
+    const usersSorted = Array.from(userMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    let dates: string[] = [];
+    if (options.view === 'monthly' && /^\d{4}-\d{2}$/.test(options.period)) {
+      const [yStr, mStr] = options.period.split('-');
+      const year = Number(yStr);
+      const month = Number(mStr);
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      for (let d = 1; d <= lastDay; d += 1) {
+        dates.push(`${options.period}-${String(d).padStart(2, '0')}`);
+      }
+    } else {
+      dates = Array.from(new Set(chronologicalRecords.map((r) => r.date))).sort();
+    }
+
+    const nameHeaders = usersSorted
+      .map((u) => `<th class="num">${escapeHtml(u.name)}</th>`)
+      .join('');
+
+    const adminRows =
+      dates.length === 0 || usersSorted.length === 0
+        ? `<tr><td colspan="${usersSorted.length + 1}" class="empty">No attendance records found.</td></tr>`
+        : dates
+            .map((dateStr) => {
+              const [yy, mm, dd] = dateStr.split('-').map(Number);
+              const isSun =
+                new Date(Date.UTC(yy ?? 2026, (mm ?? 1) - 1, dd ?? 1)).getUTCDay() === 0;
+              const rowBg = isSun ? 'background:#F8FAFC;' : '';
+              const dateStyle = isSun
+                ? 'background:#EFF6FF;color:#2563EB;font-weight:600;'
+                : 'font-weight:600;color:#1F2937;';
+
+              const cells = usersSorted
+                .map((u) => {
+                  const rec = cellMap.get(`${dateStr}|${u.userId}`);
+                  if (!rec) {
+                    return `<td class="num muted" style="${rowBg}">—</td>`;
+                  }
+                  if (typeof rec.totalHours === 'number' && Number.isFinite(rec.totalHours)) {
+                    return `<td class="num mono" style="${rowBg}color:#1F2937;">${rec.totalHours.toFixed(2)}h</td>`;
+                  }
+                  if (rec.status === 'On Leave') {
+                    return `<td class="num" style="background:#FEF2F2;color:#B91C1C;font-weight:600;">Leave</td>`;
+                  }
+                  return `<td class="num muted" style="${rowBg}">—</td>`;
+                })
+                .join('');
+
+              return `
+          <tr>
+            <td class="nowrap" style="${dateStyle}border-right:1px solid #E5E7EB;">${escapeHtml(formatDisplayDate(dateStr))}</td>
+            ${cells}
+          </tr>`;
+            })
+            .join('');
+
+    const totalCells = usersSorted
+      .map(
+        (u) =>
+          `<td class="num mono" style="color:#1D4ED8;font-weight:700;">${u.totalHours.toFixed(2)}h</td>`
+      )
+      .join('');
+
+    const adminFooter =
+      usersSorted.length > 0
+        ? `<tfoot>
+            <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
+              <td class="nowrap" style="color:#1E3A8A;font-weight:700;border-right:1px solid #BFDBFE;">Total Hours</td>
+              ${totalCells}
+            </tr>
+          </tfoot>`
+        : '';
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(titleText)}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #F7F8FA; color: #1F2937; font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; color: #1F2937; }
+  .sub { margin: 4px 0 0; font-size: 12px; color: #6B7280; }
+  .print-btn { border: 1px solid #2563EB; background: #2563EB; color: #FFFFFF; border-radius: 6px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .print-btn:hover { background: #1D4ED8; }
+  .card { background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; background: #F9FAFB; color: #1F2937; font-size: 12px; font-weight: 600; padding: 10px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; white-space: nowrap; }
+  td { padding: 9px 12px; border-bottom: 1px solid #E5E7EB; border-right: 1px solid #F3F4F6; }
+  th:last-child, td:last-child { border-right: none; }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; white-space: nowrap; }
+  .nowrap { white-space: nowrap; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .muted { color: #9CA3AF; }
+  .empty { text-align: center; color: #6B7280; padding: 24px; }
+  .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 10px; }
+  @page { size: landscape; margin: 10mm; }
+  @media print {
+    body { background: #FFFFFF; padding: 0; }
+    .print-btn { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>${escapeHtml(titleText)}</h1>
+        <p class="sub">${escapeHtml(options.scopeLabel)} · Generated: ${escapeHtml(generatedAt)}</p>
+      </div>
+      <button type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </div>
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="border-right:1px solid #E5E7EB;">Date</th>
+              ${nameHeaders}
+            </tr>
+          </thead>
+          <tbody>
+            ${adminRows}
+          </tbody>
+          ${adminFooter}
+        </table>
+      </div>
+    </section>
+    <div class="footer">SAP GLAZING · Attendance Report</div>
+  </div>
+</body>
+</html>`;
+  }
 
   const buildLocCell = (r: AttendanceRecordDTO): string => {
     const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
