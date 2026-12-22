@@ -1235,14 +1235,14 @@ export function AdminDashboard({
               <table className="w-full border-collapse text-xs">
                 <thead className="border-b border-app-border bg-app-bg text-app-muted font-medium">
                   <tr>
-                    <th className="sticky left-0 z-10 min-w-[145px] border-r border-app-border bg-app-bg px-3.5 py-2.5 text-left">
+                    <th className="sticky left-0 z-10 min-w-[115px] border-r border-app-border bg-app-bg px-3 py-2 text-left">
                       Name
                     </th>
                     {monthlyMatrix.dateMeta.map((d) => (
                       <th
                         key={d.dateStr}
                         title={formatDisplayDate(d.dateStr)}
-                        className={`min-w-[34px] border-r border-gray-100 px-1.5 py-2 text-center ${
+                        className={`min-w-[30px] border-r border-gray-100 px-1 py-1.5 text-center ${
                           d.isSunday ? 'bg-blue-50 text-app-accent' : ''
                         }`}
                       >
@@ -1250,15 +1250,15 @@ export function AdminDashboard({
                         <div className="text-[10px] font-normal opacity-80">{d.letter}</div>
                       </th>
                     ))}
-                    <th className="min-w-[96px] border-l border-app-border bg-app-bg px-3.5 py-2.5 text-right whitespace-nowrap">
-                      Working Hours
+                    <th className="min-w-[76px] border-l border-app-border bg-app-bg px-2.5 py-2 text-right whitespace-nowrap">
+                      Total Hours
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-app-border">
                   {monthlyMatrix.rows.map((u) => (
                     <tr key={u.userId} className="hover:bg-app-bg/40">
-                      <td className="sticky left-0 z-10 border-r border-app-border bg-white px-3.5 py-2.5 whitespace-nowrap">
+                      <td className="sticky left-0 z-10 border-r border-app-border bg-white px-3 py-2 whitespace-nowrap">
                         <div className="font-medium text-app-text">{u.name}</div>
                         <div className="text-[11px] text-app-muted">{u.roleDepartment}</div>
                       </td>
@@ -1269,7 +1269,7 @@ export function AdminDashboard({
                           return (
                             <td
                               key={d.dateStr}
-                              className={`border-r border-gray-100 px-1.5 py-2 text-center text-gray-300 ${sunBg}`}
+                              className={`border-r border-gray-100 px-1 py-1.5 text-center text-gray-300 ${sunBg}`}
                             >
                               —
                             </td>
@@ -1279,7 +1279,7 @@ export function AdminDashboard({
                           return (
                             <td
                               key={d.dateStr}
-                              className={`border-r border-gray-100 px-1.5 py-2 text-center font-medium text-app-text whitespace-nowrap ${sunBg}`}
+                              className={`border-r border-gray-100 px-1 py-1.5 text-center font-medium text-app-text whitespace-nowrap ${sunBg}`}
                             >
                               {rec.totalHours.toFixed(2)}
                             </td>
@@ -1288,13 +1288,13 @@ export function AdminDashboard({
                         return (
                           <td
                             key={d.dateStr}
-                            className={`border-r border-gray-100 px-1.5 py-2 text-center text-gray-300 ${sunBg}`}
+                            className={`border-r border-gray-100 px-1 py-1.5 text-center text-gray-300 ${sunBg}`}
                           >
                             —
                           </td>
                         );
                       })}
-                      <td className="border-l border-app-border px-3.5 py-2.5 text-right font-semibold text-app-accent whitespace-nowrap">
+                      <td className="border-l border-app-border px-2.5 py-2 text-right font-semibold text-app-accent whitespace-nowrap">
                         {u.totalHours.toFixed(2)}h
                       </td>
                     </tr>
@@ -1302,15 +1302,15 @@ export function AdminDashboard({
                 </tbody>
                 <tfoot className="border-t-2 border-blue-200 bg-blue-50/70">
                   <tr>
-                    <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3.5 py-2.5 font-semibold text-blue-900 whitespace-nowrap">
-                      Total Working Hours
+                    <td className="sticky left-0 z-10 border-r border-blue-200 bg-blue-50 px-3 py-2 font-semibold text-blue-900 whitespace-nowrap">
+                      Total Hours
                     </td>
                     {monthlyMatrix.dateMeta.map((d) => {
                       const val = monthlyMatrix.dayTotals.get(d.dateStr) ?? 0;
                       return (
                         <td
                           key={d.dateStr}
-                          className={`border-r border-blue-100 px-1.5 py-2 text-center font-semibold whitespace-nowrap ${
+                          className={`border-r border-blue-100 px-1 py-1.5 text-center font-semibold whitespace-nowrap ${
                             val > 0 ? 'text-app-text' : 'text-blue-200'
                           }`}
                         >
@@ -1318,7 +1318,7 @@ export function AdminDashboard({
                         </td>
                       );
                     })}
-                    <td className="border-l border-blue-200 bg-blue-100/80 px-3.5 py-2.5 text-right font-bold text-blue-800 whitespace-nowrap">
+                    <td className="border-l border-blue-200 bg-blue-100/80 px-2.5 py-2 text-right font-bold text-blue-800 whitespace-nowrap">
                       {monthlyMatrix.grandTotal.toFixed(2)}h
                     </td>
                   </tr>

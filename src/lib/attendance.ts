@@ -369,7 +369,7 @@ export function buildHoursMatrixCsv(
 
   if (usersSorted.length > 0) {
     lines.push(
-      ['Total Working Hours', ...dayTotals.map((v) => (v > 0 ? v.toFixed(2) : '')), grandTotal.toFixed(2)]
+      ['Total Hours', ...dayTotals.map((v) => (v > 0 ? v.toFixed(2) : '')), grandTotal.toFixed(2)]
         .map(sanitizeCsvCell)
         .join(',')
     );
@@ -547,21 +547,28 @@ export function buildAttendanceHtmlReport(
   .muted { color: #9CA3AF; }
   .dept { color: #6B7280; font-size: 10.5px; font-weight: 400; margin-top: 1px; }
   .empty { text-align: center; color: #6B7280; padding: 24px; }
-  .mx-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-  .mx-name-th { min-width: 140px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; text-align: left; padding: 7px 10px; }
-  .mx-name { min-width: 140px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 7px 10px; white-space: nowrap; }
-  .mx-day { text-align: center; padding: 5px 3px; min-width: 30px; font-size: 10.5px; }
-  .mx-cell { text-align: center; padding: 6px 3px; font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .mx-total-th { text-align: right; min-width: 90px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 7px 10px; white-space: nowrap; }
-  .mx-total { text-align: right; min-width: 90px; border-left: 1px solid #E5E7EB; padding: 7px 10px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mx-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .mx-name-th { width: 108px; min-width: 96px; max-width: 120px; position: sticky; left: 0; z-index: 2; background: #F9FAFB; border-right: 1px solid #E5E7EB; text-align: left; padding: 6px 8px; }
+  .mx-name { width: 108px; min-width: 96px; max-width: 120px; position: sticky; left: 0; z-index: 1; background: #FFFFFF; border-right: 1px solid #E5E7EB; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mx-day { text-align: center; padding: 4px 2px; min-width: 24px; font-size: 9.5px; }
+  .mx-cell { text-align: center; padding: 5px 2px; font-size: 9.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mx-total-th { text-align: right; width: 68px; min-width: 64px; background: #F9FAFB; border-left: 1px solid #E5E7EB; padding: 6px 8px; white-space: nowrap; font-size: 10px; }
+  .mx-total { text-align: right; width: 68px; min-width: 64px; border-left: 1px solid #E5E7EB; padding: 6px 8px; font-weight: 600; color: #2563EB; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 10px; }
   .yes-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
   .no-pill { color: #9CA3AF; font-size: 11.5px; }
   .footer { font-size: 11px; color: #6B7280; text-align: center; margin-top: 10px; }
-  @page { size: landscape; margin: 10mm; }
+  @page { size: A4 landscape; margin: 8mm; }
   @media print {
-    body { background: #FFFFFF; padding: 0; }
+    body { background: #FFFFFF; padding: 0; font-size: 10px; }
+    h1 { font-size: 15px; }
+    .top { margin-bottom: 10px; }
     .print-btn { display: none; }
-    .mx-name, .mx-name-th { position: static; }
+    .mx-table { font-size: 8.5px; table-layout: fixed; }
+    .mx-name, .mx-name-th { position: static; width: 84px; min-width: 84px; max-width: 84px; padding: 4px 5px; font-size: 8.5px; }
+    .mx-day { min-width: 0; padding: 3px 1px; font-size: 7.5px; }
+    .mx-cell { padding: 4px 1px; font-size: 7.5px; }
+    .mx-total, .mx-total-th { width: 54px; min-width: 54px; padding: 4px 5px; font-size: 8px; }
+    .dept { font-size: 7.5px; }
   }
 </style>
 </head>
@@ -800,7 +807,7 @@ export function buildAttendanceHtmlReport(
       usersSorted.length > 0
         ? `<tfoot>
             <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
-              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:700;">Total Working Hours</td>
+              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:700;">Total Hours</td>
               ${footerCells}
               <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${totalAllHours.toFixed(2)}h</td>
             </tr>
@@ -1029,7 +1036,7 @@ export function buildAttendanceHtmlReport(
             usersSorted.length > 0
               ? `<tfoot>
             <tr style="background:#EFF6FF;border-top:1.5px solid #BFDBFE;">
-              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:600;">Total Working Hours</td>
+              <td class="mx-name" style="background:#EFF6FF;color:#1E3A8A;font-weight:600;">Total Hours</td>
               ${footerCells}
               <td class="mx-total" style="background:#DBEAFE;color:#1D4ED8;font-weight:700;">${grandTotalHours.toFixed(2)}h</td>
             </tr>
