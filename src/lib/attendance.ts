@@ -340,39 +340,84 @@ export function buildAttendanceHtmlReport(
     return a.name.localeCompare(b.name);
   });
 
-  const dailyRows = chronologicalRecords
-    .map((r) => {
-      const hrsText =
-        typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)
-          ? `${r.totalHours.toFixed(2)}h`
-          : '—';
-      const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
-      const outMapUrl = getGoogleMapsUrl(r.checkOutLatitude, r.checkOutLongitude);
-      const locParts: string[] = [];
-      if (inMapUrl) {
-        locParts.push(
-          `<div><span class="muted">In:</span> <a href="${escapeHtml(inMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.latitude, r.longitude))}</a></div>`
-        );
-      }
-      if (outMapUrl) {
-        locParts.push(
-          `<div><span class="muted">Out:</span> <a href="${escapeHtml(outMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.checkOutLatitude, r.checkOutLongitude))}</a></div>`
-        );
-      }
-      const locCell =
-        locParts.length > 0 ? locParts.join('') : '<span class="muted">—</span>';
-      return `
+  const buildLocCell = (r: AttendanceRecordDTO): string => {
+    const inMapUrl = getGoogleMapsUrl(r.latitude, r.longitude);
+    const outMapUrl = getGoogleMapsUrl(r.checkOutLatitude, r.checkOutLongitude);
+    const locParts: string[] = [];
+    if (inMapUrl) {
+      locParts.push(
+        `<div><span class="muted">In:</span> <a href="${escapeHtml(inMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.latitude, r.longitude))}</a></div>`
+      );
+    }
+    if (outMapUrl) {
+      locParts.push(
+        `<div><span class="muted">Out:</span> <a href="${escapeHtml(outMapUrl)}" target="_blank" rel="noopener noreferrer" style="color:#2563EB;text-decoration:none;font-weight:500;">${escapeHtml(formatCoords(r.checkOutLatitude, r.checkOutLongitude))}</a></div>`
+      );
+    }
+    return locParts.length > 0 ? locParts.join('') : '<span class="muted">—</span>';
+  };
+
+  let dailyRows = '';
+  if (options.showUserColumn) {
+    // Admin report: group entries by Date first — single date header row, then people below it
+    const byDate = new Map<string, AttendanceRecordDTO[]>();
+    for (const r of chronologicalRecords) {
+      const group = byDate.get(r.date);
+      if (group) group.push(r);
+      else byDate.set(r.date, [r]);
+    }
+
+    dailyRows = Array.from(byDate.entries())
+      .map(([dateKey, items]) => {
+        const countLabel = items.length === 1 ? '1 person' : `${items.length} people`;
+        const dateHeader = `
+        <tr style="background:#EFF6FF;">
+          <td colspan="6" style="padding:9px 12px;border-top:1px solid #BFDBFE;border-bottom:1px solid #BFDBFE;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <strong style="color:#1E3A8A;font-size:13px;">${escapeHtml(formatDisplayDate(dateKey))}</strong>
+              <span style="color:#2563EB;font-size:11px;font-weight:600;">${escapeHtml(countLabel)}</span>
+            </div>
+          </td>
+        </tr>`;
+        const memberRows = items
+          .map((r) => {
+            const hrsText =
+              typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)
+                ? `${r.totalHours.toFixed(2)}h`
+                : '—';
+            return `
         <tr>
-          ${options.showUserColumn ? `<td><strong>${escapeHtml(r.name)}</strong><div class="muted">${escapeHtml(r.roleDepartment)}</div></td>` : ''}
+          <td><strong>${escapeHtml(r.name)}</strong><div class="muted">${escapeHtml(r.roleDepartment)}</div></td>
+          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkIn))}</td>
+          <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkOut))}</td>
+          <td class="nowrap mono">${escapeHtml(hrsText)}</td>
+          <td class="nowrap">${statusPillHtml(r.status)}</td>
+          <td class="nowrap mono">${buildLocCell(r)}</td>
+        </tr>`;
+          })
+          .join('');
+        return dateHeader + memberRows;
+      })
+      .join('');
+  } else {
+    dailyRows = chronologicalRecords
+      .map((r) => {
+        const hrsText =
+          typeof r.totalHours === 'number' && Number.isFinite(r.totalHours)
+            ? `${r.totalHours.toFixed(2)}h`
+            : '—';
+        return `
+        <tr>
           <td class="nowrap"><strong>${escapeHtml(formatDisplayDate(r.date))}</strong></td>
           <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkIn))}</td>
           <td class="nowrap mono">${escapeHtml(formatTime12h(r.checkOut))}</td>
           <td class="nowrap mono">${escapeHtml(hrsText)}</td>
           <td class="nowrap">${statusPillHtml(r.status)}</td>
-          <td class="nowrap mono">${locCell}</td>
+          <td class="nowrap mono">${buildLocCell(r)}</td>
         </tr>`;
-    })
-    .join('');
+      })
+      .join('');
+  }
 
   const dailyTableHtml =
     options.view === 'weekly'
@@ -384,8 +429,7 @@ export function buildAttendanceHtmlReport(
         <table>
           <thead>
             <tr>
-              ${options.showUserColumn ? '<th>Name</th>' : ''}
-              <th>Date</th>
+              <th>${options.showUserColumn ? 'Name' : 'Date'}</th>
               <th>Check In</th>
               <th>Check Out</th>
               <th>Hours</th>
@@ -394,13 +438,13 @@ export function buildAttendanceHtmlReport(
             </tr>
           </thead>
           <tbody>
-            ${dailyRows || `<tr><td colspan="${options.showUserColumn ? 7 : 6}" class="empty">No attendance records found.</td></tr>`}
+            ${dailyRows || `<tr><td colspan="6" class="empty">No attendance records found.</td></tr>`}
           </tbody>
           ${
             chronologicalRecords.length > 0
               ? `<tfoot>
             <tr style="background:#F9FAFB;font-weight:600;">
-              <td colspan="${options.showUserColumn ? 4 : 3}" style="color:#6B7280;font-size:12px;">Total Hours</td>
+              <td colspan="3" style="color:#6B7280;font-size:12px;">Total Hours</td>
               <td class="nowrap mono" style="color:#2563EB;">${grandTotalHours.toFixed(2)}h</td>
               <td colspan="2"></td>
             </tr>
